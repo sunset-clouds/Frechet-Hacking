@@ -1,13 +1,11 @@
 from torch import nn
 
-
 class Tokenizer(nn.Module):
-    def __init__(self, tokenizer_name, tokenizer_ckpt_path=""):
+    def __init__(self, tokenizer_name, tokenizer_ckpt_path="", training_mode="decoder_only"):
         super(Tokenizer, self).__init__()
         if tokenizer_name == "iMF-sdvae":
-            from models.iMF.tokenizer import IMFTokenizer
-
-            self.model = IMFTokenizer(tokenizer_name, tokenizer_ckpt_path)
+            from models.iMF.tokenizer import iMFTokenizer
+            self.model = iMFTokenizer(tokenizer_name, tokenizer_ckpt_path, training_mode)
         else:
             raise ValueError(f"Unsupported tokenizer_name: {tokenizer_name}")
 

@@ -21,6 +21,13 @@ NUM_CLASSES = 1000
 SAMPLES_PER_CLASS = 50
 EVAL_SIZE = 256
 
+#######################################################
+#       generation process                            #
+# use models.generator.py and models.tokenizer.py 
+# models.generator.standard_generation to generate zg
+# use models.tokenizer.latent_to_image(z_g), to generate images
+#######################################################
+
 def build_labels(num_classes=NUM_CLASSES, samples_per_class=SAMPLES_PER_CLASS):
     # 50000 class-conditional labels, ordering does not matter for FID
     return np.arange(num_classes, dtype=np.int64).repeat(samples_per_class)

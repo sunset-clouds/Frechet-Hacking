@@ -3,10 +3,9 @@ import torch
 from torch import nn
 from models.iMF import registry
 
-
-class IMFTokenizer(nn.Module):
-    def __init__(self, tokenizer_name, ckpt_path=""):
-        super(IMFTokenizer, self).__init__()
+class iMFTokenizer(nn.Module):
+    def __init__(self, tokenizer_name, ckpt_path="", training_mode="decoder_only"):
+        super(iMFTokenizer, self).__init__()
         params = registry.model_params("tokenizer", tokenizer_name)
         self.tokenizer_name = tokenizer_name
         self.vae_type = params.get("vae_type", registry.VAE_DEFAULTS["vae_type"])
@@ -22,6 +21,7 @@ class IMFTokenizer(nn.Module):
 
         self.vae = self._build_vae(ckpt_path)
         self.train_mode()
+        self.training_mode = training_mode
 
     def _build_vae(self, ckpt_path):
         try:
@@ -43,11 +43,17 @@ class IMFTokenizer(nn.Module):
 
     def train_mode(self):
         self.vae.train()
-        self.vae.encoder.eval()
-        for param in self.vae.encoder.parameters():
-            param.requires_grad = False
-        for param in self.vae.decoder.parameters():
-            param.requires_grad = True
+        if self.training_mode == "decoder_only":
+            self.vae.encoder.eval()
+
+        if self.training_mode == "decoder_only":
+            for param in self.vae.encoder.parameters():
+                param.requires_grad = False
+            for param in self.vae.decoder.parameters():
+                param.requires_grad = True
+        else: ##encoder_decoder and from_scratch
+            for param in self.vae.parameters():
+                param.requires_grad = True
 
     def eval_mode(self):
         self.vae.eval()
@@ -55,7 +61,10 @@ class IMFTokenizer(nn.Module):
             param.requires_grad = False
 
     def trainable_parameters(self):
-        return list(self.vae.decoder.parameters())
+        if self.training_mode == "decoder_only":
+            return list(self.vae.decoder.parameters())
+        else:  ##encoder_decoder and from_scratch
+            return list(self.vae.encoder.parameters()) + list(self.vae.decoder.parameters())
 
     @property
     def last_layer(self):

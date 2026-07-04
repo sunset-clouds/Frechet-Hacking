@@ -1,12 +1,10 @@
 from torch import nn
 
-
 class Generator(nn.Module):
     def __init__(self, generator_name, generator_ckpt_path="", resolution=256):
         super(Generator, self).__init__()
         if generator_name.startswith("iMF"):
             from models.iMF.generator import iMFGenerator
-
             self.model = IMFGenerator(generator_name, generator_ckpt_path, resolution)
         else:
             raise ValueError(f"Unsupported generator_name: {generator_name}")
@@ -22,6 +20,4 @@ class Generator(nn.Module):
             device=device,
         )
 
-    def latent_to_image(self, batch_size, labels=None, use_cfg=False, device=None):
-        pass
 

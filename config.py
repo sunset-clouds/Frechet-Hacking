@@ -49,6 +49,7 @@ def parse_arg():
     parser.add_argument('--dropout', help='dropout for the model', type=float, default=0.0)
     parser.add_argument('--seed', help='random seed', type=int, default=3407)
     parser.add_argument('--weight_decay', help='weight decay for optimizer', type=float, default=0.0001)
+    parser.add_argument('--training_mode', default='decoder_only', help='the training procedure of the tokenizer', choices=['decoder_only', 'encoder_decoder', 'from_scratch'])
 
     ## Directory Configuration
     parser.add_argument('--loaded_checkpoint', default="", type=str, help='the directory of load checkpoint, including checkpoint name and directory.')
@@ -73,7 +74,7 @@ def parse_arg():
     args.batch_size = round(args.global_batch_size/args.world_size)
     args.workers = min(max(0, args.workers), args.batch_size)
 
-    args.model_pre = '{}_{}_{}_{}'.format(args.tokenizer_name, args.generator_name, args.extractor_name, args.fd_loss_type)
+    args.model_pre = '{}_{}_{}_{}_{}'.format(args.tokenizer_name, args.generator_name, args.extractor_name, args.fd_loss_type, args.training_mode)
     args.loss_pre = '{}_{}_{}_{}'.format(args.rec_weight, args.perceptual_weight, args.disc_weight, args.fd_weight)
     args.saver_name_pre =  args.model_pre + '_' + args.loss_pre 
 
