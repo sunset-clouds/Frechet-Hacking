@@ -1,6 +1,5 @@
 import os
 from functools import partial
-
 from models.iMF.generator_arch import DiT_iMF
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

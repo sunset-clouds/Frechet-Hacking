@@ -3,24 +3,18 @@ import torch
 from torch import nn
 from models.iMF import registry
 
-
-class IMFGenerator(nn.Module):
+class iMFGenerator(nn.Module):
     def __init__(self, generator_name, ckpt_path="", resolution=256):
-        super(IMFGenerator, self).__init__()
+        super(iMFGenerator, self).__init__()
         self.generator_name = generator_name
         self.params = registry.model_params("generator", generator_name)
-        self.ckpt_path = ckpt_path
+        self.ckpt_path = ckpt_path or registry.ckpt_path("generator", generator_name)
         self.resolution = resolution
         self.latent_size = resolution // registry.VAE_SCALE_FACTOR
         self.model = self._build_model()
         self.eval_mode()
 
     def _build_model(self):
-        if not self.ckpt_path:
-            raise ValueError(
-                f"No checkpoint path configured for {self.generator_name}. "
-                "Pass --generator_ckpt_path or update models/iMF/registry.py."
-            )
         if not os.path.exists(self.ckpt_path):
             raise FileNotFoundError(
                 f"iMF checkpoint not found: {self.ckpt_path}. "
@@ -28,15 +22,7 @@ class IMFGenerator(nn.Module):
             )
 
         if self.ckpt_path.endswith(".pth"):
-            try:
-                from models.iMF.generator_arch import OfficialImfWrapper
-            except ImportError:
-                try:
-                    from models.generator_arch import OfficialImfWrapper
-                except ImportError as exc:
-                    raise ImportError(
-                        "Official iMF checkpoints require an OfficialImfWrapper backend."
-                    ) from exc
+            from models.iMF.generator_arch import OfficialImfWrapper
             return OfficialImfWrapper(self.params["model_type"], self.ckpt_path)
 
         raise ValueError(
@@ -52,7 +38,11 @@ class IMFGenerator(nn.Module):
 
     def standard_generation(self, batch_size, labels=None, use_cfg=False, device=None):
         if device is None:
-            device = labels.device if labels is not None else _module_device(self.model)
+            device = next(self.model.parameters()).device
+
+        if labels is not None:
+            labels = labels.to(device)
+
         with torch.no_grad():
             return self.model.generate(
                 batch_size=batch_size,
@@ -62,10 +52,3 @@ class IMFGenerator(nn.Module):
                 device=device,
             )
 
-
-def _module_device(module):
-    for param in module.parameters():
-        return param.device
-    for buffer in module.buffers():
-        return buffer.device
-    return torch.device("cuda" if torch.cuda.is_available() else "cpu")

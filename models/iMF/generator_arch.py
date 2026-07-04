@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from functools import partial
-from typing import Optional, Tuple
+from typing import Optional
 
 #################################################################################
 #                          Basic Network Components                             #
@@ -751,7 +751,6 @@ class BatchGenerator:
                 for gen in self.generators
             ]
         )
-
 
 class OfficialImfWrapper(nn.Module):
     """Wrapper for official iMeanFlow (.pth) with the project generator API."""
