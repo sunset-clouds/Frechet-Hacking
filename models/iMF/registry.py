@@ -1,5 +1,7 @@
 import os
+from functools import partial
 
+from models.iMF.generator_arch import DiT_iMF
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -79,3 +81,47 @@ def ckpt_path(kind, name, resolution=None):
 
 def eval_size():
     return EVAL_SIZE
+
+MODEL_STR_MAP = {
+    'iMF-B-2': 'DiT_iMF_B_2',
+    'iMF-M-2': 'DiT_iMF_M_2',
+    'iMF-L-2': 'DiT_iMF_L_2',
+    'iMF-XL-2': 'DiT_iMF_XL_2',
+}
+
+
+DiT_iMF_B_2 = partial(
+    DiT_iMF,
+    depth=12,
+    hidden_size=768,
+    patch_size=2,
+    num_heads=12,
+    aux_head_depth=8,
+)
+
+DiT_iMF_M_2 = partial(
+    DiT_iMF,
+    depth=24,
+    hidden_size=768,
+    patch_size=2,
+    num_heads=12,
+    aux_head_depth=8,
+)
+
+DiT_iMF_L_2 = partial(
+    DiT_iMF,
+    depth=32,
+    hidden_size=1024,
+    patch_size=2,
+    num_heads=16,
+    aux_head_depth=8,
+)
+
+DiT_iMF_XL_2 = partial(
+    DiT_iMF,
+    depth=48,
+    hidden_size=1024,
+    patch_size=2,
+    num_heads=16,
+    aux_head_depth=8,
+)

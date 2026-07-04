@@ -1,8 +1,6 @@
 import os
-
 import torch
 from torch import nn
-
 from models.iMF import registry
 
 
@@ -31,10 +29,10 @@ class IMFGenerator(nn.Module):
 
         if self.ckpt_path.endswith(".pth"):
             try:
-                from models.iMF.imf_official import OfficialImfWrapper
+                from models.iMF.generator_arch import OfficialImfWrapper
             except ImportError:
                 try:
-                    from models.imf_official import OfficialImfWrapper
+                    from models.generator_arch import OfficialImfWrapper
                 except ImportError as exc:
                     raise ImportError(
                         "Official iMF checkpoints require an OfficialImfWrapper backend."
@@ -51,30 +49,6 @@ class IMFGenerator(nn.Module):
         self.model.eval()
         for param in self.model.parameters():
             param.requires_grad = False
-
-    def grounded_latent(self, latents, labels=None, use_cfg=False):
-        kwargs = {
-            "maximum_noise_level": registry.GENERATOR_DEFAULTS["maximum_noise_level"],
-            "normalized": registry.GENERATOR_DEFAULTS["normalized"],
-            "labels": labels,
-            "num_steps": registry.GENERATOR_DEFAULTS["num_steps"],
-            "use_cfg": use_cfg,
-            "fixed_noise": registry.GENERATOR_DEFAULTS["fixed_noise"],
-        }
-        if hasattr(self.model, "denoise_from_encoder_latent"):
-            with torch.no_grad():
-                return self.model.denoise_from_encoder_latent(latents, **kwargs)
-
-        noise_level = registry.GENERATOR_DEFAULTS["maximum_noise_level"]
-        z_noisy, _ = self.model.add_noise(latents, noise_level)
-        with torch.no_grad():
-            return self.model.denoise(
-                z_noisy,
-                noise_level,
-                labels=labels,
-                num_steps=registry.GENERATOR_DEFAULTS["num_steps"],
-                use_cfg=use_cfg,
-            )
 
     def standard_generation(self, batch_size, labels=None, use_cfg=False, device=None):
         if device is None:
