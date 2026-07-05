@@ -16,7 +16,7 @@ from tqdm import tqdm
 
 from data.augmentation import center_crop_arr
 from metric.metric import PSNR, LPIPS, SSIM
-from models.pipeline import GroundedFrechetModel
+from models.tokenizer import Tokenizer
 from utils.npz import create_npz_from_sample_folder
 from utils.distributed import init_distributed_mode
 import config
@@ -70,14 +70,8 @@ def main_worker(args):
     if args.distributed:
         dist.barrier()
 
-    model = GroundedFrechetModel(args).to(device)
-    if args.loaded_checkpoint != "":
-        ### load new trained checkpoint instead of default checkpoint 
-        ### loaded_checkpoint != "" implies decoder has been updated
-        checkpoint = torch.load(args.loaded_checkpoint, map_location="cpu")
-        state_dict = checkpoint["model"] if "model" in checkpoint else checkpoint
-        model.load_state_dict(state_dict, strict=False)
-    model.eval_mode()
+    tokenizer = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode).to(device)
+    tokenizer.eval_mode()
 
     psnr_metric = PSNR(device=device)
     ssim_metric = SSIM()
@@ -87,7 +81,7 @@ def main_worker(args):
     for x, gi in iterator:
         x = x.to(device, non_blocking=True)
         with torch.no_grad():
-            x_rec = model.standard_reconstruction(x)
+            x_rec = tokenizer.standard_reconstruction(x)
             samples = torch.clamp(127.5 * x_rec + 128.0, 0, 255).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy() 
 
             # Save samples to disk as individual .png files, keyed by their global index

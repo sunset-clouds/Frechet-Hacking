@@ -11,7 +11,8 @@ import torch.distributed as dist
 from tqdm import tqdm
 from PIL import Image
 
-from models.pipeline import GroundedFrechetModel
+from models.tokenizer import Tokenizer
+from models.generator import Generator
 from utils.npz import create_npz_from_sample_folder
 from utils.distributed import init_distributed_mode
 import config
@@ -60,14 +61,10 @@ def main_worker(args):
     if args.distributed:
         dist.barrier()
 
-    model = GroundedFrechetModel(args).to(device)
-    if args.loaded_checkpoint != "":
-        ### load new trained checkpoint instead of default checkpoint 
-        ### loaded_checkpoint != "" implies decoder has been updated
-        checkpoint = torch.load(args.loaded_checkpoint, map_location="cpu")
-        state_dict = checkpoint["model"] if "model" in checkpoint else checkpoint
-        model.load_state_dict(state_dict, strict=False)
-    model.eval_mode()
+    tokenizer = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode).to(device)
+    tokenizer.eval_mode()
+    generator = Generator(generator_name=args.generator_name, generator_ckpt_path=args.generator_ckpt_path)
+    generator.eval()
 
     token_length = (args.resolution // 8) ** 2
     # strided shard: rank r owns global indices r, r+world_size, ... ; the union is exactly [0, n_total)
@@ -80,10 +77,8 @@ def main_worker(args):
         g = my_global[i:i + args.batch_size]
         y = torch.from_numpy(labels[g]).to(device, non_blocking=True)
         with torch.no_grad():
-            x_gen = model.standard_generation(y, token_length=token_length)
-            # generation is at args.resolution (AR ckpt); resize to the gFID reference resolution
-            if EVAL_SIZE != args.resolution:
-                x_gen = F.interpolate(x_gen, size=(EVAL_SIZE, EVAL_SIZE), mode='bicubic')
+            z_gen = generator.standard_generation(y,...)
+            x_gen = tokenizer.latent_to_image(z_gen)
             samples = torch.clamp(127.5 * x_gen + 128.0, 0, 255).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()
 
         # Save samples to disk as individual .png files, keyed by their global index

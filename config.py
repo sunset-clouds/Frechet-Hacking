@@ -52,7 +52,6 @@ def parse_arg():
     parser.add_argument('--training_mode', default='decoder_only', help='the training procedure of the tokenizer', choices=['decoder_only', 'encoder_decoder', 'from_scratch'])
 
     ## Directory Configuration
-    parser.add_argument('--loaded_checkpoint', default="", type=str, help='the directory of load checkpoint, including checkpoint name and directory.')
     parser.add_argument('--checkpoint_dir', default="", type=str, help='the directory of checkpoint.')
     parser.add_argument('--results_dir', default="", type=str, help='the directory of results.')
     parser.add_argument('--saver_dir', default="", type=str, help='the directory of saver.')

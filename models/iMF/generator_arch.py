@@ -790,12 +790,6 @@ class OfficialImfWrapper(nn.Module):
         self.model.eval()
         return self
 
-    @staticmethod
-    def add_noise(z: torch.Tensor, noise_level: float) -> Tuple[torch.Tensor, torch.Tensor]:
-        noise = torch.randn_like(z)
-        z_t = (1 - noise_level) * z + noise_level * noise
-        return z_t, noise
-
     @torch.no_grad()
     def generate(
         self,
