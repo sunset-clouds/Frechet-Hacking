@@ -19,7 +19,7 @@ def parse_arg():
     parser = argparse.ArgumentParser(description='Grounded Frechet Loss for Tokenizer Training.') 
 
     ### Dataset and Dataloader Configuration
-    parser.add_argument('--dataset_dir', default="", type=str, help='the directory of dataset') 
+    parser.add_argument('--dataset_dir', default="/datasets/", type=str, help='the directory of dataset') 
     parser.add_argument('--dataset_name', default='ImageNet', help='the name of dataset', choices=['ImageNet'])
     parser.add_argument('--global_batch_size', type=int, default=128, help="the size of batch samples")
     parser.add_argument('--workers', default=10, type=int, metavar='N', help='number of data loader workers')
