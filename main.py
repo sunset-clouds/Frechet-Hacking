@@ -17,8 +17,8 @@ import config
 from utils.util import Logger, LossManager, Pack, save_checkpoint
 from utils.distributed import init_distributed_mode
 from data.dataloader import build_dataloader
-from models.pipeline import GroundedFrechetModel
-from models.losses import GroundedFrechetTrainingLoss
+from models.losses import TrainingLoss
+from models.tokenizer import Tokenizer
 from eval_epoch import eval_one_epoch
 
 def is_main_process():
@@ -31,23 +31,18 @@ def main_worker(args):
     """Main training worker."""
     assert torch.cuda.is_available(), "Training currently requires at least one GPU."
 
+    # Setup DDP:
     init_distributed_mode(args)
-    if getattr(args, "distributed", False):
-        rank = dist.get_rank()
-        device = rank % torch.cuda.device_count()
-        args.gpu = device
-    else:
-        rank = 0
-        device = 0
-        args.rank = 0
-        args.gpu = 0
+    assert args.global_batch_size % dist.get_world_size() == 0, f"Batch size must be divisible by world size."
+    rank = dist.get_rank()
+    device = rank % torch.cuda.device_count()
     torch.cuda.set_device(device)
 
-    model = GroundedFrechetModel(args)
+    model = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode)
     model = model.to(device)
     model = nn.SyncBatchNorm.convert_sync_batchnorm(model)
 
-    loss_fn = GroundedFrechetTrainingLoss(args)
+    loss_fn = TrainingLoss(args)
 
     # ============================================================
     # Setup Optimizers
@@ -55,7 +50,7 @@ def main_worker(args):
     model_para = model.trainable_parameters()
     disc_para = list(loss_fn.discriminator.parameters()) if loss_fn.has_discriminator else []
     
-    optimizer = torch.optim.AdamW( model_para, lr=args.lr, betas=(0.9, 0.95), weight_decay=args.weight_decay)
+    optimizer = torch.optim.AdamW(model_para, lr=args.lr, betas=(0.9, 0.95), weight_decay=args.weight_decay)
     optimizer_disc = torch.optim.AdamW(disc_para, lr=args.lr, betas=(0.9, 0.95), weight_decay=args.weight_decay) if disc_para else None
 
     # ============================================================
@@ -69,18 +64,14 @@ def main_worker(args):
 
     if getattr(args, "distributed", False):
         model = DDP(model.to(device), device_ids=[args.gpu], find_unused_parameters=True)
-        model_module = model.module
-    else:
-        model_module = model
-    model_module.train_mode()
+    model.module.train_mode()
 
     loss_fn = loss_fn.to(device)
     if getattr(args, "distributed", False) and any(param.requires_grad for param in loss_fn.parameters()):
         loss_fn = DDP(loss_fn, device_ids=[args.gpu])
     loss_fn.train()
-    loss_module = loss_fn.module if hasattr(loss_fn, "module") else loss_fn
-    if loss_module.perceptual_loss is not None:
-        loss_module.perceptual_loss.eval()
+    if loss_fn.module.perceptual_loss is not None:
+        loss_fn.module.perceptual_loss.eval()
 
     results_eval = {'epoch': [], 'psnr': [], 'ssim': [], 'lpips': [], 'rec_loss': []}
     train_loss = LossManager()
@@ -100,20 +91,19 @@ def main_worker(args):
             print(f"{'=' * 60}")
         
         start_time = time.time()
-
         for step, (x, labels) in enumerate(train_dataloader):
             with torch.autocast(device_type='cuda', dtype=torch.float32):
                 x = x.to(device, non_blocking=True)
                 labels = labels.to(device, non_blocking=True)
 
                 optimizer.zero_grad()
-                x_grounded = model(x, labels=labels)
+                x_rec = model(x, labels=labels)
 
                 gen_loss, gen_loss_pack = loss_fn(
-                    x, x_grounded,
+                    x, x_rec,
                     optimizer_idx=0, 
                     cur_epoch=epoch, 
-                    last_layer=model_module.last_layer
+                    last_layer=model.module.last_layer
                 )
                 gen_loss.backward()
                 torch.nn.utils.clip_grad_norm_(model_para, 1.0)
@@ -123,7 +113,7 @@ def main_worker(args):
                 if disc_active:
                     optimizer_disc.zero_grad()
                     d_loss, d_loss_pack = loss_fn(
-                        x, x_grounded.detach(),
+                        x, x_rec.detach(),
                         optimizer_idx=1, 
                         cur_epoch=epoch
                     )
@@ -134,7 +124,6 @@ def main_worker(args):
                 torch.cuda.synchronize()
 
             train_loss.add_loss(gen_loss_pack)
-
             if is_main_process() and (step < 10 or (step + 1) % 10 == 0):
                 print(train_loss.pprint(
                     window=50, 
@@ -155,13 +144,13 @@ def main_worker(args):
             checkpoint_path = os.path.join(args.checkpoint_dir, f'checkpoint-{args.saver_name_pre}-{epoch}.pth.tar')
             save_checkpoint({
                 'epoch': epoch,
-                'model': model_module.state_dict(),
+                'model': model.module.state_dict(),
                 'optimizer': optimizer.state_dict(),
-                'discriminator': loss_module.discriminator.state_dict() if loss_module.has_discriminator else None,
+                'discriminator': loss_fn.module.discriminator.state_dict() if loss_fn.module.has_discriminator else None,
                 'optimizer_disc': optimizer_disc.state_dict() if optimizer_disc is not None else None,
                 'args': vars(args),
             }, is_best=False, filename=checkpoint_path)
-            model_module.train_mode()
+            model.module.train_mode()
         
         if getattr(args, "distributed", False):
             dist.barrier()
@@ -206,9 +195,9 @@ def main_worker(args):
         checkpoint_path = os.path.join(args.checkpoint_dir, f'checkpoint-{args.saver_name_pre}-final.pth.tar')
         save_checkpoint({
             'epoch': args.epochs,
-            'model': model_module.state_dict(),
+            'model': model.module.state_dict(),
             'optimizer': optimizer.state_dict(),
-            'discriminator': loss_module.discriminator.state_dict() if loss_module.has_discriminator else None,
+            'discriminator': loss_fn.module.discriminator.state_dict() if loss_fn.module.has_discriminator else None,
             'optimizer_disc': optimizer_disc.state_dict() if optimizer_disc is not None else None,
             'args': vars(args),
         }, is_best=False, filename=checkpoint_path)

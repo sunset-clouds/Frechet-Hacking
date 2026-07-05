@@ -31,13 +31,13 @@ def eval_one_epoch(model, epoch, val_dataloader, len_val_set):
         batch_size = x.size(0)
 
         with torch.no_grad():
-            x_grounded, rec_loss_eval = module.collect_eval_info(x, labels=labels)
+            x_rec, rec_loss_eval = module.collect_eval_info(x, labels=labels)
             x_norm = (x + 1.0) / 2.0
-            x_grounded_norm = torch.clamp((x_grounded + 1.0) / 2.0, 0, 1)
+            x_rec_norm = torch.clamp((x_rec + 1.0) / 2.0, 0, 1)
 
-            batch_lpips = lpips_metric(x_norm, x_grounded_norm).sum()
-            batch_psnr = psnr_metric(x_norm, x_grounded_norm).sum()
-            batch_ssim = ssim_metric(x_norm, x_grounded_norm).sum()
+            batch_lpips = lpips_metric(x_norm, x_rec_norm).sum()
+            batch_psnr = psnr_metric(x_norm, x_rec_norm).sum()
+            batch_ssim = ssim_metric(x_norm, x_rec_norm).sum()
             batch_rec_loss = rec_loss_eval.detach() * batch_size
             batch_total = torch.tensor(batch_size, device=device, dtype=torch.float32)
 
