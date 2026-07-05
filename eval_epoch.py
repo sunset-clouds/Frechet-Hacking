@@ -54,8 +54,8 @@ def eval_one_epoch(model, epoch, val_dataloader, len_val_set):
     module.train_mode()
     denom = max(float(len_val_set), 1.0)
     return Pack(
-        psnr=psnr / denom,
-        ssim=ssim / denom,
-        lpips=lpips / denom,
-        rec_loss=rec_loss / max(total_num, 1.0),
+        psnr=psnr / len_val_set,
+        ssim=ssim / len_val_set,
+        lpips=lpips / len_val_set,
+        rec_loss=rec_loss / total_num,
     )
