@@ -1,14 +1,12 @@
 import os
 from typing import Optional
 
-
 FD_LOSS_DEFAULTS = {
-    "ema_beta": 0.99,
-    "queue_size": 8192,
+    "ema_beta": 0.999,
+    "queue_size": 50000,
     "fid_norm_eps": 1e-6,
     "use_sigma_ref_sqrt": True,
 }
-
 
 class ExtractorConfig:
     def __init__(

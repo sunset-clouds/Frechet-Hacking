@@ -8,23 +8,19 @@ from models.perceptual_loss import PerceptualLoss
 from utils.diff_aug import DiffAugment
 from utils.util import Pack
 
-
 def hinge_d_loss(logits_real, logits_fake):
     loss_real = torch.mean(F.relu(1.0 - logits_real))
     loss_fake = torch.mean(F.relu(1.0 + logits_fake))
     return 0.5 * (loss_real + loss_fake)
 
-
 def hinge_gen_loss(logits_fake):
     return -torch.mean(logits_fake)
-
 
 def adopt_weight(weight, cur_epoch, threshold=0, value=0.0):
     return value if cur_epoch < threshold else weight
 
-
-class LeCAMEMA(object):
-    def __init__(self, init=0.0, decay=0.999):
+class LeCAM_EMA(object):
+    def __init__(self, init=0., decay=0.999):
         self.logits_real_ema = init
         self.logits_fake_ema = init
         self.decay = decay
@@ -33,16 +29,14 @@ class LeCAMEMA(object):
         self.logits_real_ema = self.logits_real_ema * self.decay + torch.mean(logits_real).item() * (1 - self.decay)
         self.logits_fake_ema = self.logits_fake_ema * self.decay + torch.mean(logits_fake).item() * (1 - self.decay)
 
-
 def lecam_reg(real_pred, fake_pred, lecam_ema):
-    return torch.mean(F.relu(real_pred - lecam_ema.logits_fake_ema).pow(2)) + torch.mean(
-        F.relu(lecam_ema.logits_real_ema - fake_pred).pow(2)
-    )
+    reg = torch.mean(F.relu(real_pred - lecam_ema.logits_fake_ema).pow(2)) + \
+          torch.mean(F.relu(lecam_ema.logits_real_ema - fake_pred).pow(2))
+    return reg
 
-
-class GroundedFrechetTrainingLoss(nn.Module):
+class TrainingLoss(nn.Module):
     def __init__(self, args):
-        super(GroundedFrechetTrainingLoss, self).__init__()
+        super(TrainingLoss, self).__init__()
         self.args = args
         self.fd_loss = FrechetLoss(args.extractor_name, args.fd_loss_type) if args.fd_weight > 0 else None
         self.perceptual_loss = PerceptualLoss(model_name="lpips-convnext_s-1.0-0.1").eval() if args.perceptual_weight > 0 else None

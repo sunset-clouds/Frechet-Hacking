@@ -9,8 +9,6 @@ import torch.distributed as dist
 import torch.nn.functional as F
 
 from models.FDloss.registry import ExtractorConfig
-
-
 logger = logging.getLogger("FD_loss")
 
 
