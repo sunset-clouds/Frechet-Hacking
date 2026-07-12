@@ -139,6 +139,7 @@ def main_worker(args):
             print(f"Saved gFID samples to {sample_npz}; run eval_fid.py in the TensorFlow environment.")
     if args.distributed:
         dist.barrier()
+        dist.destroy_process_group()
 
 if __name__ == '__main__':
     args = config.parse_arg()

@@ -339,28 +339,44 @@ submission.
 
 ## 6. Run Official 50k gFID
 
-Use the same commands with:
+The recommended multi-GPU entrypoint is `scripts/eval_gfid_multigpu.sh`. It
+runs distributed generation, verifies the resulting NPZ exists, and then uses
+the TensorFlow environment to compute OpenAI gFID/IS.
+
+For uv environments:
 
 ```bash
---eval_num_samples 50000 --global_batch_size 64
+export GEN_PYTHON="$REPO_ROOT/.venv/bin/python"
+export FID_PYTHON="$REPO_ROOT/.venv-fid/bin/python"
+export NUM_GPUS=4
+export NUM_SAMPLES=50000
+export GLOBAL_BATCH_SIZE=256
+export EVAL_NAME=official50k
+
+bash scripts/eval_gfid_multigpu.sh
 ```
 
-Add `--use_cfg` only when evaluating the CFG setting. Keep CFG/no-CFG outputs
-in separate directories. For multiple GPUs, launch generation with `torchrun`:
+For Conda environments, obtain the Python paths once and pass them explicitly:
 
 ```bash
-torchrun --standalone --nproc_per_node=4 eval_generation.py \
-  --generator_name iMF-B-2 \
-  --generator_ckpt_path "$IMF_CKPT" \
-  --tokenizer_ckpt_path "$SD_VAE_PATH" \
-  --generation_dir "$REPO_ROOT/outputs/generation" \
-  --eval_name official50k \
-  --eval_num_samples 50000 \
-  --global_batch_size 256
+export GEN_PYTHON="$(conda run -n grounded-frechet python -c 'import sys; print(sys.executable)')"
+export FID_PYTHON="$(conda run -n grounded-frechet-fid python -c 'import sys; print(sys.executable)')"
+bash scripts/eval_gfid_multigpu.sh
 ```
 
-Each rank writes a disjoint global-index shard. Rank 0 packs exactly 50,000
-images into the NPZ. Run `eval_fid.py` afterward as in the smoke test.
+The asset variables from Section 2 (`IMF_CKPT`, `SD_VAE_PATH`, `FID_REF`, and
+`FID_GRAPH`) must be exported first. Set `USE_CFG=1` for CFG evaluation and use
+a different `EVAL_NAME`. `GLOBAL_BATCH_SIZE` must be divisible by `NUM_GPUS`.
+
+Before a long run, use the same multi-GPU script for a short smoke:
+
+```bash
+NUM_GPUS=2 NUM_SAMPLES=500 GLOBAL_BATCH_SIZE=32 EVAL_NAME=smoke500 \
+  bash scripts/eval_gfid_multigpu.sh
+```
+
+Each rank writes a disjoint global-index shard. Rank 0 packs exactly the
+requested number of images; FID is computed only after all ranks finish.
 
 ## 7. Run rFID and Reconstruction Metrics
 
@@ -395,6 +411,58 @@ storage before submitting the job.
 
 Use all 50,000 validation images for a reportable rFID. A smaller value only
 checks the code path.
+
+For an official multi-GPU run, use `scripts/eval_rfid_multigpu.sh`. Export the
+same SD-VAE/FID variables plus `IMAGENET_ROOT`:
+
+```bash
+export GEN_PYTHON="$REPO_ROOT/.venv/bin/python"
+export FID_PYTHON="$REPO_ROOT/.venv-fid/bin/python"
+export NUM_GPUS=4
+export NUM_SAMPLES=50000
+export GLOBAL_BATCH_SIZE=64
+export EVAL_NAME=pretrained50k
+
+bash scripts/eval_rfid_multigpu.sh
+```
+
+To evaluate a post-trained decoder, additionally set:
+
+```bash
+export EVAL_CHECKPOINT=/path/to/checkpoint-...pth.tar
+export EVAL_NAME=decoder_epoch10
+bash scripts/eval_rfid_multigpu.sh
+```
+
+Run a smaller reconstruction smoke before the official job:
+
+```bash
+NUM_GPUS=2 NUM_SAMPLES=500 GLOBAL_BATCH_SIZE=16 EVAL_NAME=rec_smoke500 \
+  bash scripts/eval_rfid_multigpu.sh
+```
+
+The same Conda `GEN_PYTHON`/`FID_PYTHON` commands shown in the gFID section
+also apply to rFID.
+
+### Calling the scripts from Slurm
+
+The two scripts are scheduler-independent. Request the GPUs in an sbatch file,
+then call one script inside the allocation; do not launch one script per GPU:
+
+```bash
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --gres=gpu:4
+
+export NUM_GPUS=4
+export GEN_PYTHON=/path/to/pytorch-env/bin/python
+export FID_PYTHON=/path/to/tensorflow-env/bin/python
+bash scripts/eval_gfid_multigpu.sh
+```
+
+These wrappers currently support multi-GPU evaluation on one node. Multi-node
+jobs require explicit rendezvous settings and should launch the Python entries
+directly with the site's recommended `torchrun`/`srun` configuration.
 
 ## 8. JAX-to-PyTorch Conversion (Advanced)
 
