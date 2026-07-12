@@ -24,24 +24,6 @@ def test_fd_public_surface():
     assert_methods("models/FDloss/fd_loss.py", "FrechetLoss", {"__init__", "forward"})
 
 
-def test_grounded_pipeline_surface():
-    assert_methods(
-        "models/pipeline.py",
-        "GroundedFrechetModel",
-        {
-            "__init__",
-            "eval_mode",
-            "train_mode",
-            "trainable_parameters",
-            "standard_reconstruction",
-            "grounded_reconstruction",
-            "standard_generation",
-            "forward",
-            "collect_eval_info",
-        },
-    )
-
-
 def test_backend_wrapper_surface():
     assert_methods(
         "models/tokenizer.py",
@@ -51,12 +33,23 @@ def test_backend_wrapper_surface():
     assert_methods(
         "models/generator.py",
         "Generator",
-        {"eval_mode", "grounded_latent", "standard_generation"},
+        {"__init__", "eval_mode", "standard_generation"},
     )
+    assert_methods(
+        "models/iMF/converted_generator.py",
+        "ConvertedImfWrapper",
+        {"__init__", "_load_checkpoint", "generate"},
+    )
+
+
+def test_imf_checkpoint_routing():
+    source = (ROOT / "models/iMF/generator.py").read_text()
+    assert 'suffix == ".pth"' in source
+    assert 'suffix == ".pt"' in source
 
 
 if __name__ == "__main__":
     test_fd_public_surface()
-    test_grounded_pipeline_surface()
     test_backend_wrapper_surface()
+    test_imf_checkpoint_routing()
     print("model contract ok")

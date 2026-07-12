@@ -19,9 +19,9 @@ class iMFTokenizer(nn.Module):
             torch.tensor(registry.VAE_DEFAULTS["latent_std"]).view(1, 4, 1, 1),
         )
 
+        self.training_mode = training_mode
         self.vae = self._build_vae(ckpt_path)
         self.train_mode()
-        self.training_mode = training_mode
 
     def _build_vae(self, ckpt_path):
         try:

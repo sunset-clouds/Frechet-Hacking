@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.pytest_cache/
+
+checkpoints/
+results/
+logs/
+*.pth
+*.pt
+*.pth.tar
+*.npz

@@ -3,7 +3,7 @@ import PIL.Image as PImage, PIL.ImageDraw as PImageDraw
 from PIL import Image
 from tqdm import tqdm
 
-def create_npz_from_sample_folder(sample_dir, num=50000):
+def create_npz_from_sample_folder(sample_dir, num=50000, labels=None):
     """
     Builds a single .npz file from a folder of .png samples.
     """
@@ -15,6 +15,12 @@ def create_npz_from_sample_folder(sample_dir, num=50000):
     samples = np.stack(samples)
     assert samples.shape == (num, samples.shape[1], samples.shape[2], 3)
     npz_path = f"{sample_dir}.npz"
-    np.savez(npz_path, arr_0=samples)
+    arrays = {"arr_0": samples}
+    if labels is not None:
+        labels = np.asarray(labels, dtype=np.int64)
+        if labels.shape != (num,):
+            raise ValueError(f"Expected {num} labels, got shape {labels.shape}")
+        arrays["arr_1"] = labels
+    np.savez(npz_path, **arrays)
     print(f"Saved .npz file to {npz_path} [shape={samples.shape}].")
     return npz_path

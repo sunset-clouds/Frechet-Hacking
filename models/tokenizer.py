@@ -1,4 +1,5 @@
 from torch import nn
+from torch.nn import functional as F
 
 class Tokenizer(nn.Module):
     def __init__(self, tokenizer_name, tokenizer_ckpt_path="", training_mode="decoder_only"):
@@ -31,10 +32,10 @@ class Tokenizer(nn.Module):
     def latent_to_image(self, latents):
         return self.model.latent_to_image(latents)
 
-    def forward(self, x):
+    def forward(self, x, labels=None):
         return self.model.standard_reconstruction(x)
 
-    def collect_eval_info(self, x):
+    def collect_eval_info(self, x, labels=None):
         x_rec = self.model.standard_reconstruction(x)
         rec_loss = F.mse_loss(x.contiguous(), x_rec.contiguous())
         return x_rec, rec_loss

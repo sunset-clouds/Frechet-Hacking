@@ -1,12 +1,8 @@
 import os
-import torch
-import random
 import numpy as np
-import torch, torchvision
+import torch
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
-from torch import nn, optim
-import torch.nn.functional as F
 import torch.distributed as dist
 from tqdm import tqdm
 from PIL import Image
@@ -14,13 +10,12 @@ from PIL import Image
 from models.tokenizer import Tokenizer
 from models.generator import Generator
 from utils.npz import create_npz_from_sample_folder
+from utils.eval_utils import compute_openai_fid, load_tokenizer_checkpoint, save_eval_results
 from utils.distributed import init_distributed_mode
 import config
 
 # generation-eval constants (standard gFID protocol: 50 x 1000 = 50000 samples, evaluated at 256)
 NUM_CLASSES = 1000
-SAMPLES_PER_CLASS = 50
-EVAL_SIZE = 256
 
 #######################################################
 #       generation process                            #
@@ -29,9 +24,9 @@ EVAL_SIZE = 256
 # use models.tokenizer.latent_to_image(z_g), to generate images
 #######################################################
 
-def build_labels(num_classes=NUM_CLASSES, samples_per_class=SAMPLES_PER_CLASS):
-    # 50000 class-conditional labels, ordering does not matter for FID
-    return np.arange(num_classes, dtype=np.int64).repeat(samples_per_class)
+def build_labels(num_samples, num_classes=NUM_CLASSES):
+    repeats = (num_samples + num_classes - 1) // num_classes
+    return np.tile(np.arange(num_classes, dtype=np.int64), repeats)[:num_samples]
 
 ## multi-node multi-card: pure inference, each rank generates its own shard (no DDP / no grad sync)
 def main_worker(args):
@@ -44,6 +39,13 @@ def main_worker(args):
     device = torch.device(f"cuda:{args.gpu}")
     torch.cuda.set_device(device)
 
+    if args.eval_num_samples <= 0:
+        raise ValueError("--eval_num_samples must be positive")
+    if args.global_batch_size % args.world_size != 0:
+        raise ValueError("--global_batch_size must be divisible by the evaluation world size")
+    if args.batch_size <= 0:
+        raise ValueError("Per-rank batch size must be positive; increase --global_batch_size")
+
     # config.parse_arg seeds every rank identically; offset by rank so each draws an independent
     # sampling stream. Without this, ranks generate identical samples for the same (class, position)
     # -> duplicate images -> collapsed diversity (low Recall / high sFID). seed+0 keeps single-card intact.
@@ -51,10 +53,17 @@ def main_worker(args):
     torch.cuda.manual_seed_all(args.seed + args.rank)
     np.random.seed(args.seed + args.rank)
 
-    labels = build_labels()
+    labels = build_labels(args.eval_num_samples)
     n_total = len(labels)
 
-    generation_name = '{}_{}_{}'.format(args.dataset_name, args.tokenizer_name, args.generator_name)
+    cfg_name = "cfg" if args.use_cfg else "no_cfg"
+    generation_name = '{}_{}_{}_{}_{}'.format(
+        args.dataset_name,
+        args.tokenizer_name,
+        args.generator_name,
+        args.eval_name,
+        cfg_name,
+    )
     generation_path = os.path.join(args.generation_dir, generation_name)
     if args.rank == 0:
         os.makedirs(generation_path, exist_ok=True)
@@ -62,11 +71,15 @@ def main_worker(args):
         dist.barrier()
 
     tokenizer = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode).to(device)
+    load_tokenizer_checkpoint(tokenizer, args.eval_checkpoint)
     tokenizer.eval_mode()
-    generator = Generator(generator_name=args.generator_name, generator_ckpt_path=args.generator_ckpt_path)
-    generator.eval()
+    generator = Generator(
+        generator_name=args.generator_name,
+        generator_ckpt_path=args.generator_ckpt_path,
+        resolution=args.resolution,
+    ).to(device)
+    generator.eval_mode()
 
-    token_length = (args.resolution // 8) ** 2
     # strided shard: rank r owns global indices r, r+world_size, ... ; the union is exactly [0, n_total)
     my_global = np.arange(args.rank, n_total, args.world_size)
     iterator = range(0, len(my_global), args.batch_size)
@@ -76,8 +89,15 @@ def main_worker(args):
     for i in iterator:
         g = my_global[i:i + args.batch_size]
         y = torch.from_numpy(labels[g]).to(device, non_blocking=True)
+        seeds = torch.from_numpy(g.astype(np.int64) ^ np.int64(args.seed)).to(device)
         with torch.no_grad():
-            z_gen = generator.standard_generation(y,...)
+            z_gen = generator.standard_generation(
+                batch_size=len(g),
+                labels=y,
+                use_cfg=args.use_cfg,
+                device=device,
+                seeds=seeds,
+            )
             x_gen = tokenizer.latent_to_image(z_gen)
             samples = torch.clamp(127.5 * x_gen + 128.0, 0, 255).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()
 
@@ -89,7 +109,34 @@ def main_worker(args):
     if args.distributed:
         dist.barrier()
     if args.rank == 0:
-        create_npz_from_sample_folder(generation_path, num=n_total)
+        sample_npz = create_npz_from_sample_folder(
+            generation_path,
+            num=n_total,
+            labels=labels,
+        )
+        if args.compute_fid:
+            fid, is_score = compute_openai_fid(
+                args.fid_reference_path,
+                sample_npz,
+                args.inception_graph_path,
+                args.fid_batch_size,
+            )
+            result_path = os.path.join(generation_path, f"gfid_{cfg_name}.json")
+            save_eval_results(
+                result_path,
+                metric="gFID",
+                fid=fid,
+                inception_score=is_score,
+                num_samples=n_total,
+                use_cfg=args.use_cfg,
+                reference_npz=args.fid_reference_path,
+                sample_npz=sample_npz,
+                checkpoint=args.eval_checkpoint,
+            )
+            print(f"gFID: {fid:.4f}, IS: {is_score:.4f}")
+            print(f"Saved evaluation results to {result_path}")
+        else:
+            print(f"Saved gFID samples to {sample_npz}; run eval_fid.py in the TensorFlow environment.")
     if args.distributed:
         dist.barrier()
 

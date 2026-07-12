@@ -1,0 +1,5 @@
+# Keep TensorFlow FID isolated when its NumPy constraints conflict with PyTorch.
+numpy>=1.26,<2.1
+scipy>=1.11,<1.15
+tensorflow-cpu>=2.16,<2.19
+tqdm

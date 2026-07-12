@@ -1,12 +1,8 @@
 import os
-import torch
-import random
 import numpy as np
-import torch, torchvision
+import torch
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
-from torch import nn, optim
-import torch.nn.functional as F
 import torch.distributed as dist
 from torch.utils.data import DataLoader, Dataset
 from torchvision.datasets import ImageFolder
@@ -18,6 +14,7 @@ from data.augmentation import center_crop_arr
 from metric.metric import PSNR, LPIPS, SSIM
 from models.tokenizer import Tokenizer
 from utils.npz import create_npz_from_sample_folder
+from utils.eval_utils import compute_openai_fid, load_tokenizer_checkpoint, save_eval_results
 from utils.distributed import init_distributed_mode
 import config
 
@@ -35,7 +32,7 @@ class ShardWithIndex(Dataset):
 
 def load_dataset(args):
     transform = transforms.Compose([
-        transforms.Lambda(lambda pil_image: center_crop_arr(pil_image, 256)),
+        transforms.Lambda(lambda pil_image: center_crop_arr(pil_image, args.resolution)),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5], inplace=True)
     ])
@@ -43,11 +40,19 @@ def load_dataset(args):
 
     if args.dataset_name == "ImageNet":
         val_set = ImageFolder(root=os.path.join(data_path, 'val'), transform=transform)
-    len_val_set = len(val_set)
+    len_val_set = min(len(val_set), args.eval_num_samples)
     # strided shard: rank r owns indices r, r+world_size, ... ; the union is exactly [0, len_val_set), no padding/dups
     my_idx = np.arange(args.rank, len_val_set, args.world_size)
     shard = ShardWithIndex(val_set, my_idx)
-    dataloader = DataLoader(shard, batch_size=args.batch_size, shuffle=False, num_workers=6, drop_last=False)
+    dataloader = DataLoader(
+        shard,
+        batch_size=args.batch_size,
+        shuffle=False,
+        num_workers=args.workers,
+        pin_memory=True,
+        drop_last=False,
+        persistent_workers=args.workers > 0,
+    )
     return dataloader, len_val_set
 
 ## multi-node multi-card: each rank reconstructs its shard, metrics are all-reduced, rank 0 packs the npz
@@ -61,9 +66,21 @@ def main_worker(args):
     device = torch.device(f"cuda:{args.gpu}")
     torch.cuda.set_device(device)
 
+    if args.eval_num_samples <= 0:
+        raise ValueError("--eval_num_samples must be positive")
+    if args.global_batch_size % args.world_size != 0:
+        raise ValueError("--global_batch_size must be divisible by the evaluation world size")
+    if args.batch_size <= 0:
+        raise ValueError("Per-rank batch size must be positive; increase --global_batch_size")
+
     val_dataloader, len_val_set = load_dataset(args)
 
-    reconstruction_name = '{}_{}_{}'.format(args.dataset_name, args.tokenizer_name, args.resolution)
+    reconstruction_name = '{}_{}_{}_{}'.format(
+        args.dataset_name,
+        args.tokenizer_name,
+        args.resolution,
+        args.eval_name,
+    )
     reconstruction_path = os.path.join(args.reconstruction_dir, reconstruction_name)
     if args.rank == 0:
         os.makedirs(reconstruction_path, exist_ok=True)
@@ -71,6 +88,7 @@ def main_worker(args):
         dist.barrier()
 
     tokenizer = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode).to(device)
+    load_tokenizer_checkpoint(tokenizer, args.eval_checkpoint)
     tokenizer.eval_mode()
 
     psnr_metric = PSNR(device=device)
@@ -112,7 +130,32 @@ def main_worker(args):
     if args.distributed:
         dist.barrier()
     if args.rank == 0:
-        create_npz_from_sample_folder(reconstruction_path, num=len_val_set)
+        sample_npz = create_npz_from_sample_folder(reconstruction_path, num=len_val_set)
+        if args.compute_fid:
+            fid, is_score = compute_openai_fid(
+                args.fid_reference_path,
+                sample_npz,
+                args.inception_graph_path,
+                args.fid_batch_size,
+            )
+            result_path = os.path.join(reconstruction_path, "rfid.json")
+            save_eval_results(
+                result_path,
+                metric="rFID",
+                fid=fid,
+                inception_score=is_score,
+                num_samples=len_val_set,
+                reference_npz=args.fid_reference_path,
+                sample_npz=sample_npz,
+                checkpoint=args.eval_checkpoint,
+                psnr=psnr / count,
+                ssim=ssim / count,
+                lpips=lpips / count,
+            )
+            print(f"rFID: {fid:.4f}, IS: {is_score:.4f}")
+            print(f"Saved evaluation results to {result_path}")
+        else:
+            print(f"Saved rFID samples to {sample_npz}; run eval_fid.py in the TensorFlow environment.")
     if args.distributed:
         dist.barrier()
 

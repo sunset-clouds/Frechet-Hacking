@@ -1,0 +1,17 @@
+# Install a CUDA-compatible torch and torchvision build before this file.
+accelerate
+diffusers
+huggingface-hub
+numpy
+omegaconf
+pandas
+Pillow
+piq
+pyiqa
+PyYAML
+ruamel.yaml
+safetensors
+scipy
+timm
+tqdm
+transformers

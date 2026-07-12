@@ -58,6 +58,13 @@ def parse_arg():
     parser.add_argument('--reconstruction_dir', default="", type=str, help='the directory of saver.')
     parser.add_argument('--generation_dir', default="", type=str, help='the directory of saver.')
     parser.add_argument('--yaml_dir', default="", type=str, help='the directory of yaml file.')
+    parser.add_argument('--eval_checkpoint', default="", type=str, help='post-trained tokenizer checkpoint used for rFID/gFID evaluation.')
+    parser.add_argument('--eval_name', default="", type=str, help='name used to isolate evaluation outputs; defaults to the checkpoint filename.')
+    parser.add_argument('--fid_reference_path', default="", type=str, help='path to OpenAI VIRTUAL_imagenet256_labeled.npz.')
+    parser.add_argument('--inception_graph_path', default="", type=str, help='path to OpenAI classify_image_graph_def.pb.')
+    parser.add_argument('--fid_batch_size', default=64, type=int, help='OpenAI Inception evaluation batch size.')
+    parser.add_argument('--eval_num_samples', default=50000, type=int, help='number of samples used for rFID/gFID.')
+    parser.add_argument('--compute_fid', action='store_true', help='compute OpenAI FID after writing the sample NPZ.')
     parser.add_argument('--tokenizer_ckpt_path', default="", type=str, help='the directory of pretrained tokenizer model checkpoint path.')
     parser.add_argument('--generator_ckpt_path', default="", type=str, help='the directory of pretrained generator model checkpoint path.')
     parser.add_argument('--nnodes', default=-1, type=int, help='node rank for distributed training.')
@@ -72,6 +79,13 @@ def parse_arg():
     args.world_size = int(os.environ.get("WORLD_SIZE", 1))
     args.batch_size = round(args.global_batch_size/args.world_size)
     args.workers = min(max(0, args.workers), args.batch_size)
+
+    if not args.eval_name:
+        if args.eval_checkpoint:
+            checkpoint_name = os.path.basename(args.eval_checkpoint)
+            args.eval_name = checkpoint_name.removesuffix('.pth.tar').removesuffix('.pth')
+        else:
+            args.eval_name = 'pretrained'
 
     args.model_pre = '{}_{}_{}_{}_{}'.format(args.tokenizer_name, args.generator_name, args.extractor_name, args.fd_loss_type, args.training_mode)
     args.loss_pre = '{}_{}_{}_{}'.format(args.rec_weight, args.perceptual_weight, args.disc_weight, args.fd_weight)
