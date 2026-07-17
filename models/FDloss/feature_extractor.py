@@ -34,18 +34,9 @@ class FeatureExtractor(nn.Module):
 
     def forward(self, x):
         self.eval()
+        return extract_embeddings(self.extractor, x, self.pool_type)
 
-        if self.extractor_name == "Inception-v3":
-            return extract_embeddings(self.extractor, x, self.pool_type)
-        elif self.extractor_name == "ConvNeXt-v2":
-            return extract_embeddings(self.extractor, x, self.pool_type)
-        elif self.extractor_name == "DINOv2":
-            return extract_embeddings(self.extractor, x, self.pool_type)
-        elif self.extractor_name == "MAE":
-            return extract_embeddings(self.extractor, x, self.pool_type)
-        elif self.extractor_name == "SigLIP2":
-            return extract_embeddings(self.extractor, x, self.pool_type)
-        elif self.extractor_name == "CLIP":
-            return extract_embeddings(self.extractor, x, self.pool_type)
-
-        raise ValueError(f"Unsupported extractor_name: {self.extractor_name}")
+    def forward_with_aux(self, x):
+        """Return the extractor's primary and auxiliary outputs for FID/IS evaluation."""
+        self.eval()
+        return self.extractor(x)

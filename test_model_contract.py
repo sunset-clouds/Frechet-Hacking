@@ -48,8 +48,45 @@ def test_imf_checkpoint_routing():
     assert 'suffix == ".pt"' in source
 
 
+def test_fd_loss_released_checkpoint_routing():
+    from models.iMF.checkpoint import extract_official_imf_state
+
+    checkpoint = {
+        "model": {
+            "net.block.linear.weight": object(),
+            "net.label.embedding.weight": object(),
+            "net.u_final_layer.linear.linear.weight": object(),
+        }
+    }
+    state = extract_official_imf_state(checkpoint)
+    assert set(state) == {
+        "net.block._flax_linear.weight",
+        "net.label._flax_embedding.weight",
+        "net.u_final_layer.linear._flax_linear.weight",
+    }
+
+
+def test_representation_evaluator_surface():
+    source = (ROOT / "metric/representation_evaluator.py").read_text()
+    for column in ("Incep.", "ConvNeXt", "DINOv2", "MAE", "SigLIP", "CLIP"):
+        assert f'"{column}"' in source
+
+
+def test_representation_eval_is_self_contained():
+    inception = (ROOT / "models/FDloss/inception.py").read_text()
+    assert "weights-inception-2015-12-05-6726825d.pth" in inception
+    assert "5c03b8112fec8b9432631e4ce053c0d918cc24bc" in inception
+    assert "F.max_pool2d(x, 3, 1, 1)" in inception
+
+    utils_source = (ROOT / "models/FDloss/utils.py").read_text()
+    assert "from models.FDloss.inception import load_inception" in utils_source
+
+
 if __name__ == "__main__":
     test_fd_public_surface()
     test_backend_wrapper_surface()
     test_imf_checkpoint_routing()
+    test_fd_loss_released_checkpoint_routing()
+    test_representation_evaluator_surface()
+    test_representation_eval_is_self_contained()
     print("model contract ok")

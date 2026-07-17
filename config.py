@@ -64,6 +64,19 @@ def parse_arg():
     parser.add_argument('--inception_graph_path', default="", type=str, help='path to OpenAI classify_image_graph_def.pb.')
     parser.add_argument('--fid_batch_size', default=64, type=int, help='OpenAI Inception evaluation batch size.')
     parser.add_argument('--eval_num_samples', default=50000, type=int, help='number of samples used for rFID/gFID.')
+    parser.add_argument(
+        '--sampling_protocol',
+        default='indexed',
+        choices=['indexed', 'fd_loss'],
+        help='indexed uses per-image deterministic seeds; fd_loss matches the released evaluator RNG stream.',
+    )
+    parser.add_argument(
+        '--generation_dtype',
+        default='fp32',
+        choices=['fp32', 'bf16'],
+        help='autocast dtype for generation; released FD-Loss evaluation uses bf16.',
+    )
+    parser.add_argument('--skip_npz', action='store_true', help='keep generated PNGs without packing a sample NPZ.')
     parser.add_argument('--compute_fid', action='store_true', help='compute OpenAI FID after writing the sample NPZ.')
     parser.add_argument('--tokenizer_ckpt_path', default="", type=str, help='the directory of pretrained tokenizer model checkpoint path.')
     parser.add_argument('--generator_ckpt_path', default="", type=str, help='the directory of pretrained generator model checkpoint path.')

@@ -752,6 +752,20 @@ class BatchGenerator:
             ]
         )
 
+
+class GlobalGenerator:
+    """Adapter around the rank-local CUDA RNG used by the FD-Loss evaluator."""
+
+    def __init__(self, device):
+        self.device = device
+
+    def randn(self, size, **kwargs):
+        return torch.randn(size, device=self.device, **kwargs)
+
+    def randint(self, low, high, size, **kwargs):
+        return torch.randint(low, high, size=size, device=self.device, **kwargs)
+
+
 class OfficialImfWrapper(nn.Module):
     """Wrapper for official iMeanFlow (.pth) with the project generator API."""
 
@@ -776,8 +790,22 @@ class OfficialImfWrapper(nn.Module):
 
     def _load_checkpoint(self):
         print(f"[OfficialImfWrapper] Loading from {self.checkpoint_path}...")
-        ckpt = torch.load(self.checkpoint_path, map_location="cpu")
-        self.model.load_state_dict(ckpt)
+        from models.iMF.checkpoint import (
+            extract_official_imf_state,
+            validate_official_imf_load,
+        )
+
+        try:
+            checkpoint = torch.load(self.checkpoint_path, map_location="cpu", weights_only=False)
+        except TypeError:
+            checkpoint = torch.load(self.checkpoint_path, map_location="cpu")
+        state_dict = extract_official_imf_state(
+            checkpoint,
+            checkpoint_key="model",
+            target_keys=set(self.model.state_dict()),
+        )
+        missing, unexpected = self.model.load_state_dict(state_dict, strict=False)
+        validate_official_imf_load(missing, unexpected)
         print(f"[OfficialImfWrapper] Loaded {self.model_type}")
 
     def to(self, device):
@@ -805,11 +833,7 @@ class OfficialImfWrapper(nn.Module):
         t_min = self.t_min if use_cfg else 0.0
         t_max = self.t_max if use_cfg else 1.0
 
-        if seeds is None:
-            seeds = torch.randint(
-                0, 2**31, (batch_size,), device=device, dtype=torch.int64
-            )
-        rng = BatchGenerator(device, seeds)
+        rng = GlobalGenerator(device) if seeds is None else BatchGenerator(device, seeds)
 
         if labels is None:
             labels = rng.randint(0, self.num_classes, (batch_size,))
@@ -823,6 +847,3 @@ class OfficialImfWrapper(nn.Module):
             t_max=t_max,
             labels=labels,
         )
-
-
-

@@ -10,6 +10,7 @@ piq
 pyiqa
 PyYAML
 ruamel.yaml
+requests
 safetensors
 scipy
 timm

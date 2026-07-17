@@ -80,8 +80,14 @@ def main_worker(args):
     ).to(device)
     generator.eval_mode()
 
-    # strided shard: rank r owns global indices r, r+world_size, ... ; the union is exactly [0, n_total)
-    my_global = np.arange(args.rank, n_total, args.world_size)
+    if args.sampling_protocol == "fd_loss":
+        base, remainder = divmod(n_total, args.world_size)
+        start = args.rank * base + min(args.rank, remainder)
+        end = start + base + int(args.rank < remainder)
+        my_global = np.arange(start, end)
+    else:
+        # Indexed protocol gives each image a stable seed independent of world size.
+        my_global = np.arange(args.rank, n_total, args.world_size)
     iterator = range(0, len(my_global), args.batch_size)
     if args.rank == 0:
         iterator = tqdm(iterator, desc="generate")
@@ -89,8 +95,13 @@ def main_worker(args):
     for i in iterator:
         g = my_global[i:i + args.batch_size]
         y = torch.from_numpy(labels[g]).to(device, non_blocking=True)
-        seeds = torch.from_numpy(g.astype(np.int64) ^ np.int64(args.seed)).to(device)
-        with torch.no_grad():
+        seeds = None
+        if args.sampling_protocol == "indexed":
+            seeds = torch.from_numpy(g.astype(np.int64) ^ np.int64(args.seed)).to(device)
+        autocast_enabled = args.generation_dtype == "bf16"
+        with torch.no_grad(), torch.autocast(
+            device_type="cuda", dtype=torch.bfloat16, enabled=autocast_enabled
+        ):
             z_gen = generator.standard_generation(
                 batch_size=len(g),
                 labels=y,
@@ -99,21 +110,46 @@ def main_worker(args):
                 seeds=seeds,
             )
             x_gen = tokenizer.latent_to_image(z_gen)
-            samples = torch.clamp(127.5 * x_gen + 128.0, 0, 255).permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()
+            if args.sampling_protocol == "fd_loss":
+                samples = (x_gen * 0.5 + 0.5).mul(255).round().clamp(0, 255)
+            else:
+                samples = torch.clamp(127.5 * x_gen + 128.0, 0, 255)
+            samples = samples.permute(0, 2, 3, 1).to("cpu", dtype=torch.uint8).numpy()
 
         # Save samples to disk as individual .png files, keyed by their global index
         for j, sample in enumerate(samples):
             Image.fromarray(sample).save(f"{generation_path}/{int(g[j]):06d}.png")
 
-    # all ranks finish writing, then rank 0 packs the full folder into one .npz
+    # All ranks finish writing; rank 0 optionally packs the folder into one NPZ.
     if args.distributed:
         dist.barrier()
     if args.rank == 0:
-        sample_npz = create_npz_from_sample_folder(
-            generation_path,
-            num=n_total,
-            labels=labels,
+        manifest_path = os.path.join(generation_path, "generation_manifest.json")
+        save_eval_results(
+            manifest_path,
+            generator_name=args.generator_name,
+            generator_checkpoint=os.path.abspath(args.generator_ckpt_path),
+            tokenizer_name=args.tokenizer_name,
+            tokenizer_checkpoint=os.path.abspath(args.tokenizer_ckpt_path),
+            decoder_checkpoint=os.path.abspath(args.eval_checkpoint) if args.eval_checkpoint else None,
+            use_cfg=args.use_cfg,
+            num_sampling_steps=1,
+            sampling_protocol=args.sampling_protocol,
+            generation_dtype=args.generation_dtype,
+            seed=args.seed,
+            num_samples=n_total,
+            world_size=args.world_size,
         )
+        if args.skip_npz:
+            print(f"Saved {n_total} generated images to {generation_path}")
+        else:
+            sample_npz = create_npz_from_sample_folder(
+                generation_path,
+                num=n_total,
+                labels=labels,
+            )
+        if args.compute_fid and args.skip_npz:
+            raise ValueError("--compute_fid requires NPZ packing; remove --skip_npz")
         if args.compute_fid:
             fid, is_score = compute_openai_fid(
                 args.fid_reference_path,
@@ -135,7 +171,7 @@ def main_worker(args):
             )
             print(f"gFID: {fid:.4f}, IS: {is_score:.4f}")
             print(f"Saved evaluation results to {result_path}")
-        else:
+        elif not args.skip_npz:
             print(f"Saved gFID samples to {sample_npz}; run eval_fid.py in the TensorFlow environment.")
     if args.distributed:
         dist.barrier()

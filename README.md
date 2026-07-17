@@ -8,8 +8,13 @@ contains evaluation pipelines for:
 - **rFID**: ImageNet validation image -> SD-VAE encoder/decoder -> reconstruction.
 
 Both FID pipelines use OpenAI's TensorFlow Inception graph and
-`VIRTUAL_imagenet256_labeled.npz`. The gFID path was smoke-tested end to end on
-one NVIDIA L40S with 500 images.
+`VIRTUAL_imagenet256_labeled.npz`.
+
+The repository also provides a self-contained multi-representation evaluator.
+It reports Inception, ConvNeXt, DINOv2, MAE, SigLIP, and CLIP Frechet distances,
+plus FID and IS. The released iMF-XL FD-Inception and FD-SIM checkpoints are used
+to validate the protocol before applying it to project checkpoints. See
+[docs/representation_evaluation.md](docs/representation_evaluation.md).
 
 ## 1. What You Need
 
@@ -21,6 +26,7 @@ The minimum assets depend on the task:
 | Generate images | yes | yes | no | no |
 | gFID | yes | yes | yes | no |
 | rFID | no | yes | yes | validation split |
+| Multi-representation FD | only when generating | only when generating | separate FD-Loss statistics | no |
 | Decoder post-training | no | yes | optional | train + validation splits |
 
 Use Python 3.10 or 3.11 and a CUDA-capable GPU. CPU-only FID evaluation works,
@@ -37,14 +43,19 @@ Grounded-Frechet-Loss/
 │   ├── sd-vae-ft-mse/
 │   │   ├── config.json
 │   │   └── diffusion_pytorch_model.safetensors
+│   ├── hf_cache/
+│   ├── torch_cache/
 │   └── openai-fid/
 │       ├── classify_image_graph_def.pb
 │       └── VIRTUAL_imagenet256_labeled.npz
+├── checkpoints/post-trained/
+│   ├── iMF-XL_FD-Inception.pth
+│   └── iMF-XL_FD-SIM.pth
+├── data/fid_stats/
 ├── datasets/
 │   └── ImageNet/
 │       ├── train/n01440764/*.JPEG
 │       └── val/n01440764/*.JPEG
-├── checkpoints/
 ├── outputs/
 └── ...
 ```
@@ -140,7 +151,7 @@ PY
 TensorFlow may constrain NumPy differently from the PyTorch environment. A
 single environment can work, but do not downgrade or upgrade NumPy in a
 working training environment just to add TensorFlow. The two-environment setup
-above is the configuration used in our Killarney smoke test.
+above keeps the legacy TensorFlow evaluator isolated from the PyTorch pipeline.
 
 ## 4. Download Assets
 
@@ -333,10 +344,6 @@ samples from each of 1,000 classes. Do not run FID on only a handful of images:
 the 2048-dimensional sample covariance becomes extremely rank-deficient, and
 the matrix square root can be slow while producing a meaningless number.
 
-For Killarney, `scripts/sbatch_killarney_gfid_smoke.sh` is the tested one-L40S
-template. Its storage paths are cluster-specific and must be reviewed before
-submission.
-
 ## 6. Run Official 50k gFID
 
 The recommended multi-GPU entrypoint is `scripts/eval_gfid_multigpu.sh`. It
@@ -378,7 +385,102 @@ NUM_GPUS=2 NUM_SAMPLES=500 GLOBAL_BATCH_SIZE=32 EVAL_NAME=smoke500 \
 Each rank writes a disjoint global-index shard. Rank 0 packs exactly the
 requested number of images; FID is computed only after all ranks finish.
 
-## 7. Run rFID and Reconstruction Metrics
+## 7. Validate Multi-Representation FD
+
+The multi-representation evaluator reports raw Frechet distances in Inception,
+ConvNeXt, DINOv2, MAE, SigLIP, and CLIP feature spaces, together with FID and
+IS. It is self-contained in this repository and does not require an external
+FD-Loss checkout.
+
+This protocol uses the reference statistics released with FD-Loss. It does
+**not** use the OpenAI `VIRTUAL_imagenet256_labeled.npz` file from Sections 5
+and 6. Keep the two evaluation protocols separate when comparing results.
+
+### Prepare the assets
+
+Use the PyTorch environment and choose a persistent cache location:
+
+```bash
+export REPO_ROOT="$PWD"
+export PYTHON="$REPO_ROOT/.venv/bin/python"  # or a Conda Python executable
+export CACHE_ROOT="$REPO_ROOT/assets"
+export SD_VAE_PATH="$REPO_ROOT/assets/sd-vae-ft-mse"
+
+bash scripts/download_representation_eval_assets.sh
+bash scripts/download_released_imf_xl_assets.sh
+```
+
+The first script downloads the six reference-statistics files and caches all
+feature extractors. The second downloads the released `iMF-XL_FD-Inception`
+and `iMF-XL_FD-SIM` checkpoints used to validate the protocol. ImageNet is not
+needed for this evaluation.
+
+### Run a smoke test
+
+The following command generates and evaluates 500 images for both released
+checkpoints on one GPU:
+
+```bash
+NUM_GPUS=1 NUM_SAMPLES=500 GLOBAL_BATCH_SIZE=32 \
+  bash scripts/evaluate_released_imf_xl.sh
+```
+
+This checks checkpoint loading, SD-VAE decoding, all six feature extractors,
+and JSON/CSV output. A smoke-test metric is not reportable.
+
+### Run the full 50k protocol
+
+The verified configuration uses four processes, seed 1, and global batch 256:
+
+```bash
+export NUM_GPUS=4
+export NUM_SAMPLES=50000
+export GLOBAL_BATCH_SIZE=256
+export SEED=1
+
+bash scripts/evaluate_released_imf_xl.sh
+```
+
+The fixed released-checkpoint protocol is iMF-XL at NFE 1, CFG 8.0 over the
+interval `[0.42, 0.62]`, 50,000 samples with uniform ImageNet class coverage,
+seed 1, and bf16 generation. Reduce `GLOBAL_BATCH_SIZE` if memory is limited;
+it must remain divisible by `NUM_GPUS`.
+
+The FD-Loss sampling protocol uses rank-local CUDA random-number streams.
+Changing the process count changes the generated sample set and may cause small
+metric differences. To compare closely with the values below, retain four
+processes, seed 1, and global batch 256. The GPU model itself is not fixed.
+
+### Verified results
+
+The full pipeline produces the following close reproduction of Table F.7:
+
+| Variant | Result | Incep. | ConvNeXt | DINOv2 | MAE | SigLIP | CLIP | FID | IS |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| FD-Inception | Paper | 0.72 | 59.13 | 64.46 | 0.18 | 7.36 | 76.46 | 0.72 | 295.0 |
+| FD-Inception | Reproduced | 0.7232 | 58.1324 | 64.2228 | 0.1792 | 7.4137 | 77.6962 | 0.7232 | 295.63 |
+| FD-SIM | Paper | 0.76 | 39.35 | 33.71 | 0.04 | 2.20 | 36.63 | 0.76 | 301.3 |
+| FD-SIM | Reproduced | 0.7699 | 38.6449 | 33.8834 | 0.0443 | 2.2065 | 37.8099 | 0.7699 | 305.45 |
+
+By default, generated images are stored under
+`outputs/released_imf_xl_eval/`, while metric files are written to
+`results/representation_eval/`. Preserve the generated folders so metrics can
+be rerun without another generation pass.
+
+To evaluate any existing flat folder of 50,000 RGB PNG images:
+
+```bash
+export IMAGE_DIR=/path/to/generated_pngs
+export RUN_NAME=my_checkpoint
+export NUM_GPUS=4
+bash scripts/eval_representations.sh
+```
+
+See [docs/representation_evaluation.md](docs/representation_evaluation.md) for
+the complete protocol, output contract, custom-checkpoint workflow, generic
+Slurm example, and result acceptance checklist.
+
+## 8. Run rFID and Reconstruction Metrics
 
 `eval_reconstruction.py` reads exactly `$IMAGENET_ROOT/val`. It computes PSNR,
 SSIM, LPIPS, writes reconstructed PNGs/NPZ, and can then be evaluated with the
@@ -464,7 +566,7 @@ These wrappers currently support multi-GPU evaluation on one node. Multi-node
 jobs require explicit rendezvous settings and should launch the Python entries
 directly with the site's recommended `torchrun`/`srun` configuration.
 
-## 8. JAX-to-PyTorch Conversion (Advanced)
+## 9. JAX-to-PyTorch Conversion (Advanced)
 
 Most users should download the tested `.pt` file above. Convert manually only
 when validating a new original JAX/Flax checkpoint.
@@ -496,7 +598,7 @@ Checkpoint formats are intentionally separate:
 
 Changing only the filename extension does not convert a checkpoint.
 
-## 9. Post-Training Notes
+## 10. Post-Training Notes
 
 The training entrypoint is `main.py` and currently expects `torchrun`, because
 it initializes distributed training even for one GPU. Unlike the gFID path,
@@ -514,8 +616,8 @@ step, saves a checkpoint containing `model`, and that the checkpoint loads in
 Training dependencies and assets vary with the selected losses:
 
 - `fd_weight > 0`: install `timm` and provide the matching files under
-  `data/fid_stats/`; Inception FD-loss also needs the referenced FD-Loss
-  Inception implementation.
+  `data/fid_stats/`; the compatible Inception implementation is included in
+  `models/FDloss/inception.py`.
 - `perceptual_weight > 0`: pretrained ConvNeXt/LPIPS assets may be downloaded.
 - `disc_weight > 0`: provide the DINO checkpoint and set `DINO_CKPT_PATH`.
 
@@ -523,7 +625,7 @@ Do not assume every extractor/loss combination is ready merely because the
 gFID pipeline passes. Start with a one-batch/one-epoch job and inspect the saved
 checkpoint before scheduling a full run.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 ### `iMF checkpoint not found`
 
@@ -572,6 +674,11 @@ checkpoint, and evaluator assets. The generated NPZ must contain `arr_0` as
 `uint8` NHWC images. FID from 500 images is noisy and should not be compared to
 published 50k numbers.
 
+For the multi-representation evaluator, also verify that
+`data/fid_stats/guided_diffusion_stats.npz` and the other released statistics
+come from `scripts/download_representation_eval_assets.sh`. Those statistics
+are different from the OpenAI gFID reference NPZ.
+
 ### Multi-GPU job hangs
 
 Launch with `torchrun`, ensure `global_batch_size` is divisible by world size,
@@ -579,7 +686,7 @@ and confirm all ranks can read checkpoints and write the output filesystem.
 Plain `python eval_generation.py` intentionally runs as a single process even
 inside a Slurm allocation.
 
-## 11. Reproducibility Checklist
+## 12. Reproducibility Checklist
 
 Before reporting a number, record:
 
@@ -588,7 +695,7 @@ Before reporting a number, record:
 - Decoder checkpoint path/hash, or `pretrained`.
 - CFG/no-CFG and the iMF sampling-step count.
 - Number of samples and class-label schedule.
-- OpenAI reference NPZ and Inception graph paths/hashes.
+- Evaluator protocol and its reference-statistics paths/hashes.
 - PyTorch, CUDA, Diffusers, TensorFlow, NumPy, and SciPy versions.
 - Slurm job ID, GPU type, world size, and global batch size.
 

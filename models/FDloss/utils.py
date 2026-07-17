@@ -1,4 +1,3 @@
-import importlib.util
 import logging
 from pathlib import Path
 from typing import Optional, Tuple
@@ -113,34 +112,10 @@ class TimmFeatureModel(torch.nn.Module):
         return cls_token, mean_token
 
 
-def _inception_loader_candidates():
-    repo_root = Path(__file__).resolve().parents[2]
-    return [
-        repo_root / "FD-Loss-main" / "FD-Loss-main" / "utils" / "perception_util.py",
-        repo_root / "FD-Loss-main" / "utils" / "perception_util.py",
-        repo_root.parent / "FD-Loss-main" / "FD-Loss-main" / "utils" / "perception_util.py",
-        repo_root.parent / "FD-Loss-main" / "utils" / "perception_util.py",
-        repo_root.parent / "FD-Loss" / "utils" / "perception_util.py",
-    ]
-
-
 def _load_reference_inception():
-    try:
-        from utils.perception_util import load_inception
+    from models.FDloss.inception import load_inception
 
-        return load_inception(device="cpu", normalize=False)
-    except Exception:
-        pass
-
-    for module_path in _inception_loader_candidates():
-        if module_path.exists():
-            spec = importlib.util.spec_from_file_location("_fd_reference_perception_util", module_path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return module.load_inception(device="cpu", normalize=False)
-
-    searched = "\n".join(str(path) for path in _inception_loader_candidates())
-    raise FileNotFoundError(f"Cannot find FD-Loss Inception implementation. Searched:\n{searched}")
+    return load_inception(device="cpu", normalize=False)
 
 
 class InceptionFeatureModel(torch.nn.Module):
