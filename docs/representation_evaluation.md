@@ -1,4 +1,4 @@
-# Multi-Representation Evaluation
+# gFID 6 Representation Extractor Evaluation
 
 This document defines the multi-representation evaluator used for
 Grounded-Frechet-Loss experiments. As a protocol validation, it also reproduces
