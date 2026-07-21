@@ -4,7 +4,7 @@ from typing import Optional
 FD_LOSS_DEFAULTS = {
     "ema_beta": 0.999,
     "queue_size": 50000,
-    "fid_norm_eps": 1e-6,
+    "fid_norm_eps": 0.01,
     "use_sigma_ref_sqrt": True,
 }
 
@@ -14,19 +14,21 @@ class ExtractorConfig:
         model_name: str,
         feat_dim: int,
         target_size: int,
-        stats_path: str,
+        gen_stats_path: str,
+        rec_stats_path: str,
         pool_type: str = "cls",
         is_inception: bool = False,
     ):
         self.model_name = model_name
         self.feat_dim = feat_dim
         self.target_size = target_size
-        self.stats_path = stats_path
+        self.gen_stats_path = gen_stats_path
+        self.rec_stats_path = rec_stats_path
         self.pool_type = pool_type
         self.is_inception = is_inception
 
-
-_STATS_ROOT = os.path.join("data", "fid_stats")
+_GEN_STATS_ROOT = os.path.join("generation", "fid_stats")
+_REC_STATS_ROOR = os.path.join("reconstruction", "fid_stats")
 
 
 EXTRACTOR_REGISTRY = {
@@ -34,50 +36,55 @@ EXTRACTOR_REGISTRY = {
         model_name="inception",
         feat_dim=2048,
         target_size=299,
-        stats_path=os.path.join(_STATS_ROOT, "guided_diffusion_stats.npz"),
+        gen_stats_path=os.path.join(_GEN_STATS_ROOT, "gen_guided_diffusion_stats.npz"),
+        rec_stats_path=os.path.join(_REC_STATS_ROOR, "rec_inception_stats.npz"),
         is_inception=True,
+        pool_type = "avg",
     ),
     "ConvNeXt-v2": ExtractorConfig(
         model_name="convnextv2_base.fcmae_ft_in22k_in1k",
         feat_dim=1024,
         target_size=224,
-        stats_path=os.path.join(_STATS_ROOT, "convnext_in256_t224_stats.npz"),
+        gen_stats_path=os.path.join(_GEN_STATS_ROOT, "gen_convnext_in256_t224_stats.npz"),
+        rec_stats_path=os.path.join(_REC_STATS_ROOT, "rec_convnext_in256_t224_stats.npz"),
+        is_inception=False,
+        pool_type = "avg",
     ),
     "DINOv2": ExtractorConfig(
         model_name="vit_large_patch14_dinov2.lvd142m",
         feat_dim=1024,
         target_size=256,
-        stats_path=os.path.join(
-            _STATS_ROOT,
-            "vit_large_patch14_dinov2_lvd142m_in256_t256_stats.npz",
-        ),
+        gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_large_patch14_dinov2_lvd142m_in256_t256_stats.npz"),
+        rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_large_patch14_dinov2_lvd142m_in256_t256_stats.npz"),
+        is_inception=False,
+        pool_type = "cls",
     ),
     "MAE": ExtractorConfig(
         model_name="vit_large_patch16_224.mae",
         feat_dim=1024,
         target_size=224,
-        stats_path=os.path.join(
-            _STATS_ROOT,
-            "vit_large_patch16_224_mae_in256_t224_stats.npz",
-        ),
+        gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_large_patch16_224_mae_in256_t224_stats.npz"),
+        rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_large_patch16_224_mae_in256_t224_stats.npz"),
+        is_inception=False,
+        pool_type = "cls",
     ),
     "SigLIP2": ExtractorConfig(
         model_name="vit_so400m_patch16_siglip_256.v2_webli",
         feat_dim=1152,
         target_size=224,
-        stats_path=os.path.join(
-            _STATS_ROOT,
-            "vit_so400m_patch16_siglip_256_v2_webli_in256_t224_stats.npz",
-        ),
+        gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_so400m_patch16_siglip_256_v2_webli_in256_t224_stats.npz"),
+        rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_so400m_patch16_siglip_256_v2_webli_in256_t224_stats.npz"),
+        is_inception=False,
+        pool_type = "cls",
     ),
     "CLIP": ExtractorConfig(
         model_name="vit_large_patch14_clip_224.openai",
         feat_dim=1024,
         target_size=256,
-        stats_path=os.path.join(
-            _STATS_ROOT,
-            "vit_large_patch14_clip_224_openai_in256_t256_stats.npz",
-        ),
+        gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_large_patch14_clip_224_openai_in256_t256_stats.npz"),
+        rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_large_patch14_clip_224_openai_in256_t256_stats.npz"),
+        is_inception=False,
+        pool_type = "cls",
     ),
 }
 

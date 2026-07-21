@@ -58,6 +58,7 @@ def parse_arg():
     parser.add_argument('--reconstruction_dir', default="", type=str, help='the directory of saver.')
     parser.add_argument('--generation_dir', default="", type=str, help='the directory of saver.')
     parser.add_argument('--yaml_dir', default="", type=str, help='the directory of yaml file.')
+    parser.add_argument('--fid_stats_dir', default="", type=str, help='the directory of fid_stats.')
     parser.add_argument('--eval_checkpoint', default="", type=str, help='post-trained tokenizer checkpoint used for rFID/gFID evaluation.')
     parser.add_argument('--eval_name', default="", type=str, help='name used to isolate evaluation outputs; defaults to the checkpoint filename.')
     parser.add_argument('--fid_reference_path', default="", type=str, help='path to OpenAI VIRTUAL_imagenet256_labeled.npz.')
