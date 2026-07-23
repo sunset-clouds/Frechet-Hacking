@@ -6,6 +6,7 @@ FD_LOSS_DEFAULTS = {
     "queue_size": 50000,
     "fid_norm_eps": 0.01,
     "use_sigma_ref_sqrt": True,
+    "online_accumulate":False,
 }
 
 class ExtractorConfig:
@@ -39,16 +40,16 @@ EXTRACTOR_REGISTRY = {
         gen_stats_path=os.path.join(_GEN_STATS_ROOT, "gen_guided_diffusion_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOR, "rec_inception_stats.npz"),
         is_inception=True,
-        pool_type = "avg",
+        pool_type = "cls",
     ),
     "ConvNeXt-v2": ExtractorConfig(
-        model_name="convnextv2_base.fcmae_ft_in22k_in1k",
+        model_name="convnext",
         feat_dim=1024,
         target_size=224,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT, "gen_convnext_in256_t224_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOT, "rec_convnext_in256_t224_stats.npz"),
         is_inception=False,
-        pool_type = "avg",
+        pool_type = "cls",
     ),
     "DINOv2": ExtractorConfig(
         model_name="vit_large_patch14_dinov2.lvd142m",
