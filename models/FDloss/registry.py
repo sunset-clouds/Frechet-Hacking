@@ -95,11 +95,3 @@ def get_extractor_config(extractor_name: str) -> ExtractorConfig:
         names = ", ".join(EXTRACTOR_REGISTRY)
         raise ValueError(f"Unsupported extractor_name '{extractor_name}'. Available: {names}")
     return EXTRACTOR_REGISTRY[extractor_name]
-
-
-def get_fd_loss_default(name: str, override: Optional[object] = None):
-    if override is not None:
-        return override
-    if name not in FD_LOSS_DEFAULTS:
-        raise KeyError(f"Unknown FD loss default '{name}'")
-    return FD_LOSS_DEFAULTS[name]

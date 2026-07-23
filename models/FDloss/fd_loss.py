@@ -1,5 +1,6 @@
 import torch
 from torch import nn
+from models.FDloss.feature_extractor import FeatureExtractor
 
 from models.FDloss.feature_extractor import FeatureExtractor
 from models.FDloss.registry import get_fd_loss_default

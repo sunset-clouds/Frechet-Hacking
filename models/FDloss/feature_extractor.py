@@ -1,3 +1,4 @@
+import logging
 import torch
 from torch import nn
 import timm
@@ -6,10 +7,54 @@ from timm.data import resolve_data_config
 from models.FDloss.registry import get_extractor_config
 from models.FDloss.feature_extractor_util import InceptionV3
 
-# Shared ImageNet normalization constants
-IMAGENET_MEAN = [0.485, 0.456, 0.406]
-IMAGENET_STD = [0.229, 0.224, 0.225]
+class FeatureExtractor(nn.Module):
+    def __init__(self, extractor_name):
+        super(FeatureExtractor, self).__init__()
+        self.extractor_name = extractor_name
+        self.config = get_extractor_config(extractor_name)
+        self.model_name = self.config.model_name
+        self.feat_dim = self.config.feat_dim
+        self.target_size = self.config.target_size
+        self.gen_stats_path = self.config.gen_stats_path
+        self.rec_stats_path = self.config.rec_stats_path
+        self.pool_type = self.config.pool_type
+        self.is_inception = self.config.is_inception
+        self.model, _, _, _ = load_repr_model(name=self.model_name, target_size=self.target_size)
 
+        for param in self.model.parameters():
+            param.requires_grad = False
+        self.model.eval()
+
+    def forward(self, x):
+        ## x should be [-1, 1]
+        x = x * 0.5 + 0.5 ##[-1, 1] to [0, 1]
+        self.model.eval()
+
+        cls_embed, avg_embed = self.model(x)
+
+        if self.pool_type == "cls":
+            return cls_embed
+        if self.pool_type == "avg":
+            return avg_embed
+
+    def eval_extractor(self, x):
+        x = x * 0.5 + 0.5 ##[-1, 1] to [0, 1]
+        self.model.eval()
+
+        cls_embed, avg_feats_or_logits = self.model(x)
+        return cls_embed, feats_or_logits
+
+INCEPTION_URL = (
+    "https://github.com/toshas/torch-fidelity/releases/download/"
+    "v0.2.0/weights-inception-2015-12-05-6726825d.pth"
+)
+
+def load_inception(device="cuda", normalize=True):
+    model = InceptionV3(normalize=normalize)
+    state = torch.hub.load_state_dict_from_url(INCEPTION_URL, progress=True)
+    model.load_state_dict(state)
+    model.to(device).eval().requires_grad_(False)
+    return model
 
 def _preprocess(x, mean, std, target_size=None):
     """[0,1] float -> resize to target_size -> ImageNet normalize."""
@@ -18,10 +63,6 @@ def _preprocess(x, mean, std, target_size=None):
                           align_corners=False, antialias=True)
     return (x - mean) / std
 
-INCEPTION_URL = (
-    "https://github.com/toshas/torch-fidelity/releases/download/"
-    "v0.2.0/weights-inception-2015-12-05-6726825d.pth"
-)
 
 class TimmReprModel(torch.nn.Module):
     """Wraps a timm model as a frozen feature extractor.
@@ -86,13 +127,6 @@ class TimmReprModel(torch.nn.Module):
             cls_token = mean_token
         return cls_token, mean_token
 
-def load_inception(device="cuda", normalize=True):
-    model = InceptionV3(normalize=normalize)
-    state = torch.hub.load_state_dict_from_url(INCEPTION_URL, progress=True)
-    model.load_state_dict(state)
-    model.to(device).eval().requires_grad_(False)
-    return model
-
 def load_repr_model(name: str, device="cuda", target_size: int | None = None):
     """Load a representation feature extractor.
 
@@ -115,30 +149,3 @@ def load_repr_model(name: str, device="cuda", target_size: int | None = None):
     else:
         net = TimmReprModel(name, device=device, target_size=target_size)
         return net, net.feat_dim, False, net.target_size
-
-class FeatureExtractor(nn.Module):
-    def __init__(self, extractor_name):
-        super(FeatureExtractor, self).__init__()
-        self.extractor_name = extractor_name
-        self.config = get_extractor_config(extractor_name)
-        self.model_name = self.config.model_name
-        self.feat_dim = self.config.feat_dim
-        self.target_size = self.config.target_size
-        self.gen_stats_path = self.config.gen_stats_path
-        self.rec_stats_path = self.config.rec_stats_path
-        self.pool_type = self.config.pool_type
-        self.is_inception = self.config.is_inception
-        self.model, _, _, _ = load_repr_model(name=self.model_name, target_size=self.target_size)
-
-        for param in self.model.parameters():
-            param.requires_grad = False
-
-    def forward(self, x):
-        self.model.eval()
-        
-        return extract_embeddings(self.extractor, x, self.pool_type)
-
-    def forward_with_aux(self, x):
-        """Return the extractor's primary and auxiliary outputs for FID/IS evaluation."""
-        self.eval()
-        return self.extractor(x)
