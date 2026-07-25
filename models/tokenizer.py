@@ -32,10 +32,10 @@ class Tokenizer(nn.Module):
     def latent_to_image(self, latents):
         return self.model.latent_to_image(latents)
 
-    def forward(self, x, labels=None):
+    def forward(self, x):
         return self.model.standard_reconstruction(x)
 
-    def collect_eval_info(self, x, labels=None):
+    def collect_eval_info(self, x):
         x_rec = self.model.standard_reconstruction(x)
         rec_loss = F.mse_loss(x.contiguous(), x_rec.contiguous())
         return x_rec, rec_loss

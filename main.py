@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import warnings
+import logging
 
 import torch
 import numpy as np
@@ -73,18 +74,15 @@ def main_worker(args):
     loss_fn.train()
     if loss_fn.module.perceptual_loss is not None:
         loss_fn.module.perceptual_loss.eval()
+    if loss_fn.module.fd_loss is not None: 
+        loss_fn.module.fd_loss.extractor.eval()
 
     reconstruction_results_eval = {'epoch': [], 'psnr': [], 'ssim': [], 'lpips': [], 'rec_loss': [], 'rFID':[], 'rIS':[], 'rFD_convnext':[], 'rFD_dino':[], 'rFD_mae':[], 'rFD_siglip':[], 'rFD_clip':[]}
     generation_results_eval = {'gFID':[], 'gIS':[], 'gFD_convnext':[], 'gFD_dino':[], 'gFD_mae':[], 'gFD_siglip':[], 'gFD_clip':[]}
-    train_loss = LossManager()
-
-    if is_main_process():
-        print("\nStart training...")
-
-    # start_epoch =  1
-    epoch = 1
+    
 
     # TODO: validate eval_reconstruction and eval_generation
+    epoch = 1
     with torch.no_grad():
         results_pack = eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set, fid_stats_dir=args.fid_stats_dir)
     
@@ -126,7 +124,7 @@ def main_worker(args):
 
     ### similar to reconstruction, final epoch, evaluate the generation performance
     if args.training_mode == "decoder_only":
-        generator = Generator(generator_name=args.generator_name)
+        generator = Generator(generator_name=args.generator_name, ckpt_path=args.generator_ckpt_path)
         generator = generator.to(device)
         if getattr(args, "distributed", False):
             generator = DDP(generator.to(device), device_ids=[args.gpu], find_unused_parameters=True)
@@ -156,10 +154,29 @@ def main_worker(args):
         data_frame.to_csv(
             f'{args.results_dir}/eval_{args.saver_name_pre}_gen_results.csv', index_label='index')
 
-    
-    # if getattr(args, "distributed", False):
-    #     dist.destroy_process_group()
+    '''
+    train_loss = LossManager()
+    if is_main_process():
+        print("\nStart training...")
 
+    if fd_weight > 0.0:
+        ### initialize the FeatureQueue to avoid unstable training
+        filled = 0
+        if train_sampler is not None:
+            train_sampler.set_epoch(0)
+        for step, (x, _) in enumerate(train_dataloader):
+            with torch.autocast(device_type='cuda', dtype=torch.float32):
+                x = x.to(device, non_blocking=True)
+                x_rec = model(x)
+                if filled < 50000:
+                    filled  = loss_fn.module.fd_loss.updates(x_rec,  filled=filled)
+                    print("filled:", filled)
+                else:
+                    break
+        loss_fn.module.fd_loss.finalize()
+        
+    start_epoch =  1
+    '''
     ########### commented out for now before we validate the eval_reconstruction and eval_generation functions
     # for epoch in range(start_epoch, args.epochs + 1):
     #     if train_sampler is not None:
@@ -177,7 +194,7 @@ def main_worker(args):
     #             labels = labels.to(device, non_blocking=True)
 
     #             optimizer.zero_grad()
-    #             x_rec = model(x, labels=labels)
+    #             x_rec = model(x)
 
     #             gen_loss, gen_loss_pack = loss_fn(
     #                 x, x_rec,
@@ -186,8 +203,16 @@ def main_worker(args):
     #                 last_layer=model.module.last_layer
     #             )
     #             gen_loss.backward()
-    #             torch.nn.utils.clip_grad_norm_(model_para, 1.0)
-    #             optimizer.step()
+    #             if torch.distributed.is_initialized():
+    #                 for p in model_para:
+    #                     if p.grad is not None:
+    #                         torch.distributed.all_reduce(p.grad, op=torch.distributed.ReduceOp.AVG)
+
+    #            grad_norm = torch.nn.utils.clip_grad_norm_(model_para, 1.0)
+    #            if torch.isfinite(grad_norm):
+    #                optimizer.step()
+    #            else:
+    #                logger.warning(f"[step {step}] NaN/Inf grad_norm — skipping optimizer & EMA update")
 
     #             disc_active = optimizer_disc is not None and epoch >= args.disc_start_epoch
     #             if disc_active:

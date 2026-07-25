@@ -36,11 +36,9 @@ class FDEvaluator:
         self.device = torch.device("cuda")
 
         self.ref_stats_path = self.config.rec_stats_path if eval_mode=="reconstruction" else self.config.gen_stats_path        
-
         ref = np.load(os.path.join(fid_stats_dir, self.ref_stats_path))
         self.ref_mu = ref["mu"].astype(np.float64)
         self.ref_sigma = ref["sigma"].astype(np.float64)
-
         self.reset()
 
     def reset(self):

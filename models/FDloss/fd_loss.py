@@ -1,8 +1,8 @@
-import torch, os
+import torch
 from torch import nn
 from models.FDloss.feature_extractor import FeatureExtractor
 from models.FDloss.registry import get_fd_loss_default, get_extractor_config
-from models.FDloss.fd_loss_util import FeatureQueue, compute_frechet_distance_loss, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
+from models.FDloss.fd_loss_util import FeatureQueue, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
 
 class FrechetLoss(nn.Module):
     def __init__(self, extractor_name, fd_loss_type, fid_stats_dir):
@@ -39,29 +39,34 @@ class FrechetLoss(nn.Module):
 
     def forward(self, x):
         embeds = self.extractor(x)
-        embeds = diff_all_gather(embeds)
+        all_feats = diff_all_gather(embeds)
 
-        if self.fd_loss_type == "ema":
-            mu, sigma = self.ema_stats.stats_with(embeds)
-            fd_loss = compute_frechet_distance_loss(
-                self.mu_ref,
-                self.sigma_ref,
-                mu=mu,
-                sigma=sigma,
-                sigma_ref_sqrt=self.sigma_ref_sqrt,
-            )
-            self.ema_stats.update(embeds)
-            return fd_loss / (fd_loss.detach() + self.fid_norm_eps)
+        if self.online_accumulate == True or self.fd_loss_type =="ema":
+            mu, sigma = self.feature_queue.build_feats_stats(all_feats)
+            fd_loss = compute_frechet_distance_loss(mu_ref=self.mu_ref, sigma_ref=self.sigma_ref, mu=mu, sigma=sigma, sigma_ref_sqrt=self.sigma_ref_sqrt)
+        else:
+            all_feats = self.feature_queue.build_feats_snapshot(all_feats)
+            fd_loss = compute_frechet_distance_loss(mu_ref=self.mu_ref, sigma_ref=self.sigma_ref, all_feats=all_feats, sigma_ref_sqrt=self.sigma_ref_sqrt)
+        
+        self.feature_queue.enqueue(all_feats.detach())
+        return fd_loss
 
-        elif self.fd_loss_type == "queue":
-            all_embeds = self.feature_queue.snapshot_with(embeds)
-            fd_loss = compute_frechet_distance_loss(
-                self.mu_ref,
-                self.sigma_ref,
-                feats=all_embeds,
-                sigma_ref_sqrt=self.sigma_ref_sqrt,
-            )
-            self.feature_queue.enqueue(embeds)
-            return fd_loss / (fd_loss.detach() + self.fid_norm_eps)
+    def updates(self, x, filled):
+        embeds = self.extractor(x)
+        all_feats = diff_all_gather(embeds)
+        count = min(all_feats.shape[0], self.queue_size - filled)
+        if self.feature_queue.ema_stats:
+            self.feature_queue.accumulate_batch(all_feats[:count])
+        else:
+            self.feature_queue.feats[filled:filled + count] = all_feats[:count].float()
 
-        raise RuntimeError(f"Unexpected fd_loss_type '{self.fd_loss_type}'")
+        new_filled = filled + count
+        return new_filled
+
+    def finalize(self):
+        if self.feature_queue.ema_stats:
+            self.feature_queue._finalize_streaming_init()
+        else:
+            self.feature_queue.ptr.zero_()
+            if self.online_accumulate== True:
+                self.feature_queue._init_accumulators()
