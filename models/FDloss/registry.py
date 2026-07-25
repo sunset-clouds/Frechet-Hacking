@@ -4,7 +4,6 @@ from typing import Optional
 FD_LOSS_DEFAULTS = {
     "ema_beta": 0.999,
     "queue_size": 50000,
-    "fid_norm_eps": 0.01,
     "use_sigma_ref_sqrt": True,
     "online_accumulate":False,
 }

@@ -8,18 +8,14 @@ from models.FDloss.registry import get_extractor_config
 from models.FDloss.feature_extractor_util import InceptionV3
 
 class FeatureExtractor(nn.Module):
-    def __init__(self, extractor_name):
+    def __init__(self, extractor_name, device="cuda"):
         super(FeatureExtractor, self).__init__()
         self.extractor_name = extractor_name
         self.config = get_extractor_config(extractor_name)
         self.model_name = self.config.model_name
-        self.feat_dim = self.config.feat_dim
         self.target_size = self.config.target_size
-        self.gen_stats_path = self.config.gen_stats_path
-        self.rec_stats_path = self.config.rec_stats_path
         self.pool_type = self.config.pool_type
-        self.is_inception = self.config.is_inception
-        self.model, _, _, _ = load_repr_model(name=self.model_name, target_size=self.target_size)
+        self.model, _, _, _ = load_repr_model(name=self.model_name, device=device, target_size=self.target_size)
 
         for param in self.model.parameters():
             param.requires_grad = False
@@ -38,6 +34,7 @@ class FeatureExtractor(nn.Module):
             return avg_embed
 
     def eval_extractor(self, x):
+        ## x should be [-1, 1]
         x = x * 0.5 + 0.5 ##[-1, 1] to [0, 1]
         self.model.eval()
 

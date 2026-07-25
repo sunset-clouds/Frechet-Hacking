@@ -27,30 +27,17 @@ class FDEvaluator:
 
     Inception Score is only computed when ``has_logits=True`` (InceptionV3).
     """
+    def __init__(self, extractor_name, eval_mode="reconstruction"):
+        self.repr_model = FeatureExtractor(extractor_name)
+        self.config = get_extractor_config(extractor_name)
+        self.feat_dim = self.config.feat_dim
+        self.has_logits = self.config.is_inception
+        self.pool_type = self.config.pool_type
 
-    def __init__(
-        self,
-        repr_model,
-        feat_dim: int,
-        ref_stats_path: str,
-        pool_type: str = "cls",
-        has_logits: bool = False,
-        device: str | torch.device = "cuda",
-    ):
-
-    def __init__(self, extractor_name):
-        self.device = torch.device(device)
-        self.repr_model = repr_model
-        self.feat_dim = feat_dim
-        self.has_logits = has_logits
-
-        ref = np.load(ref_stats_path)
-        if pool_type == "avg":
-            self.ref_mu = ref["avg_mu"].astype(np.float64)
-            self.ref_sigma = ref["avg_sigma"].astype(np.float64)
-        else:
-            self.ref_mu = ref["mu"].astype(np.float64)
-            self.ref_sigma = ref["sigma"].astype(np.float64)
+        self.ref_stats_path = self.config.rec_stats_path if eval_mode=="reconstruction" else self.config.gen_stats_path
+        ref = np.load(self.ref_stats_path)
+        self.ref_mu = ref["mu"].astype(np.float64)
+        self.ref_sigma = ref["sigma"].astype(np.float64)
 
         self.reset()
         logger.info(f"FDEvaluator ready (feat_dim={feat_dim}, has_logits={has_logits}, "
@@ -65,15 +52,10 @@ class FDEvaluator:
 
     @torch.inference_mode()
     def update(self, images: torch.Tensor):
-        """Run repr model on float [0,1] images and accumulate.
-
-        The shared Inception wrapper loaded by ``load_repr_model("inception")``
-        expects float images in ``[0, 1]`` and performs its own internal
-        normalization. Converting to uint8 here would silently blow up the
-        feature distribution and FID.
+        """Run repr model on float [-1,1] images and accumulate.
         """
         with torch.autocast("cuda", enabled=True, dtype=torch.bfloat16):
-            feats, feats_or_logits = self.repr_model(images)
+            feats, feats_or_logits = self.repr_model.eval_extractor(images)
         self._accumulate(feats, feats_or_logits)
 
     @torch.inference_mode()

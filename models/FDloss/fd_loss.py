@@ -1,40 +1,30 @@
 import torch
 from torch import nn
 from models.FDloss.feature_extractor import FeatureExtractor
-
-from models.FDloss.feature_extractor import FeatureExtractor
-from models.FDloss.registry import get_fd_loss_default
-from models.FDloss.utils import (
-    EMAFeatureStats,
-    FeatureQueue,
-    diff_all_gather,
-    frechet_distance_loss,
-    load_reference_stats,
-    precompute_sigma_sqrt,
-)
-
+from models.FDloss.registry import get_fd_loss_default, get_extractor_config
+from models.FDloss.fd_loss_util import FeatureQueue, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
 
 class FrechetLoss(nn.Module):
     def __init__(self, extractor_name, fd_loss_type):
         super(FrechetLoss, self).__init__()
-
         self.extractor = FeatureExtractor(extractor_name=extractor_name)
+        self.config = get_extractor_config(extractor_name)
         self.fd_loss_type = fd_loss_type.lower()
-        self.fid_norm_eps = get_fd_loss_default("fid_norm_eps")
+        self.ema_beta = get_fd_loss_default("ema_beta")
+        self.queue_size = get_fd_loss_default("queue_size")
+        self.use_sigma_ref_sqrt = get_fd_loss_default("use_sigma_ref_sqrt") 
+        self.online_accumulate = get_fd_loss_default("online_accumulate") 
+        self.ref_stats_path = self.config.rec_stats_path
+        self.pool_type = self.config.pool_type
 
-        cfg = self.extractor.config
-        mu_ref, sigma_ref = load_reference_stats(
-            cfg.stats_path,
-            cfg.pool_type,
-            device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
-        )
+        ### load reference stats 
+        mu_ref, sigma_ref = load_mu_and_sigma_reference(fid_stats_path=self.ref_stats_path, pool_type=self.pool_type)
         self.register_buffer("mu_ref", mu_ref)
         self.register_buffer("sigma_ref", sigma_ref)
 
-        sigma_ref_sqrt = None
-        if get_fd_loss_default("use_sigma_ref_sqrt"):
+        if self.use_sigma_ref_sqrt:
             sigma_ref_sqrt = precompute_sigma_sqrt(sigma_ref)
-        self.register_buffer("sigma_ref_sqrt", sigma_ref_sqrt)
+            self.register_buffer("sigma_ref_sqrt", sigma_ref_sqrt)
 
         if self.fd_loss_type == "queue":
             queue_size = get_fd_loss_default("queue_size")
