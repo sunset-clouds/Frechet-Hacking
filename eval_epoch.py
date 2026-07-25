@@ -95,7 +95,7 @@ def eval_generative_performance(model, generator):
 
     ''' refer to standard generation process ''''
     while (generate 50k images):
-        z_gen = generator.standard_generation(label)
+        z_gen = generator.standard_generation(batch_size, labels=, use_cfg=True, device=, seeds=None)
         x_gen = module.latent_to_image(z_gen):
         inception_metric.updates(x_gen)
         convnext_metric.updates(x_gen)
