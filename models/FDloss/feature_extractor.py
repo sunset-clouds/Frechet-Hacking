@@ -1,11 +1,14 @@
 import logging
 import torch
 from torch import nn
+import torch.nn.functional as F
 import timm
 from timm.data import resolve_data_config
 
 from models.FDloss.registry import get_extractor_config
 from models.FDloss.feature_extractor_util import InceptionV3
+
+logger = logging.getLogger("FD_loss")
 
 class FeatureExtractor(nn.Module):
     def __init__(self, extractor_name, device="cuda"):
@@ -39,7 +42,7 @@ class FeatureExtractor(nn.Module):
         self.model.eval()
 
         cls_embed, avg_feats_or_logits = self.model(x)
-        return cls_embed, feats_or_logits
+        return cls_embed, avg_feats_or_logits
 
 INCEPTION_URL = (
     "https://github.com/toshas/torch-fidelity/releases/download/"
@@ -57,7 +60,7 @@ def _preprocess(x, mean, std, target_size=None):
     """[0,1] float -> resize to target_size -> ImageNet normalize."""
     if target_size is not None and (x.shape[-2] != target_size or x.shape[-1] != target_size):
         x = F.interpolate(x, size=(target_size, target_size), mode="bicubic",
-                          align_corners=False, antialias=True)
+                        align_corners=False, antialias=True)
     return (x - mean) / std
 
 

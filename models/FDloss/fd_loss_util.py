@@ -3,6 +3,8 @@ import torch
 import numpy as np
 import torch.distributed
 
+logger = logging.getLogger("FD_loss")
+
 class FeatureQueue(torch.nn.Module):
     """Circular buffer of features for FID computation.
 

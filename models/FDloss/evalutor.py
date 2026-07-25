@@ -27,12 +27,13 @@ class FDEvaluator:
 
     Inception Score is only computed when ``has_logits=True`` (InceptionV3).
     """
-    def __init__(self, extractor_name, eval_mode="reconstruction", fid_stats_dir):
+    def __init__(self, extractor_name, fid_stats_dir, eval_mode="reconstruction"):
         self.repr_model = FeatureExtractor(extractor_name)
         self.config = get_extractor_config(extractor_name)
         self.feat_dim = self.config.feat_dim
         self.has_logits = self.config.is_inception
         self.pool_type = self.config.pool_type
+        self.device = torch.device("cuda")
 
         self.ref_stats_path = self.config.rec_stats_path if eval_mode=="reconstruction" else self.config.gen_stats_path        
 
@@ -41,8 +42,6 @@ class FDEvaluator:
         self.ref_sigma = ref["sigma"].astype(np.float64)
 
         self.reset()
-        logger.info(f"FDEvaluator ready (feat_dim={feat_dim}, has_logits={has_logits}, "
-                    f"ref={ref_stats_path}, pool={pool_type})")
 
     def reset(self):
         """Clear accumulators for a new evaluation run."""
@@ -182,3 +181,30 @@ def compute_isc(logits, splits=10, rng_seed=2020):
         kl = (p_chunk * (log_p_chunk - q.log())).sum(1).mean().exp().item()
         scores.append(kl)
     return float(np.mean(scores)), float(np.std(scores))
+
+def gather_features(
+    local_feats: torch.Tensor,
+    world_size: int,
+    rank: int,
+    device: torch.device,
+) -> torch.Tensor | None:
+    """Gather variable-length feature tensors to rank 0.
+
+    Returns the concatenated tensor on rank 0, ``None`` on other ranks.
+    """
+    local_n_t = torch.tensor([local_feats.shape[0]], dtype=torch.long, device=device)
+    all_n = [torch.zeros(1, dtype=torch.long, device=device) for _ in range(world_size)]
+    tdist.all_gather(all_n, local_n_t)
+    max_n = max(t.item() for t in all_n)
+    if local_feats.shape[0] < max_n:
+        pad = torch.zeros(max_n - local_feats.shape[0], local_feats.shape[1],
+                        dtype=local_feats.dtype, device=device)
+        local_feats = torch.cat([local_feats, pad], dim=0)
+    if rank == 0:
+        gathered = [torch.zeros_like(local_feats) for _ in range(world_size)]
+        tdist.gather(local_feats, gather_list=gathered, dst=0)
+        trimmed = [g[:n.item()] for g, n in zip(gathered, all_n)]
+        return torch.cat(trimmed, dim=0)
+    else:
+        tdist.gather(local_feats, dst=0)
+        return None

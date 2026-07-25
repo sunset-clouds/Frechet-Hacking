@@ -28,7 +28,7 @@ class ExtractorConfig:
         self.is_inception = is_inception
 
 _GEN_STATS_ROOT = os.path.join("generation", "fid_stats")
-_REC_STATS_ROOR = os.path.join("reconstruction", "fid_stats")
+_REC_STATS_ROOT = os.path.join("reconstruction", "fid_stats")
 
 
 EXTRACTOR_REGISTRY = {
@@ -37,7 +37,7 @@ EXTRACTOR_REGISTRY = {
         feat_dim=2048,
         target_size=299,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT, "gen_guided_diffusion_stats.npz"),
-        rec_stats_path=os.path.join(_REC_STATS_ROOR, "rec_inception_stats.npz"),
+        rec_stats_path=os.path.join(_REC_STATS_ROOT, "rec_inception_stats.npz"),
         is_inception=True,
         pool_type = "cls",
     ),

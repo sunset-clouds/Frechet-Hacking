@@ -1,8 +1,8 @@
-import torch
+import torch, os
 from torch import nn
 from models.FDloss.feature_extractor import FeatureExtractor
 from models.FDloss.registry import get_fd_loss_default, get_extractor_config
-from models.FDloss.fd_loss_util import FeatureQueue, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
+from models.FDloss.fd_loss_util import FeatureQueue, compute_frechet_distance_loss, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
 
 class FrechetLoss(nn.Module):
     def __init__(self, extractor_name, fd_loss_type, fid_stats_dir):
@@ -43,7 +43,7 @@ class FrechetLoss(nn.Module):
 
         if self.fd_loss_type == "ema":
             mu, sigma = self.ema_stats.stats_with(embeds)
-            fd_loss = frechet_distance_loss(
+            fd_loss = compute_frechet_distance_loss(
                 self.mu_ref,
                 self.sigma_ref,
                 mu=mu,
@@ -55,7 +55,7 @@ class FrechetLoss(nn.Module):
 
         elif self.fd_loss_type == "queue":
             all_embeds = self.feature_queue.snapshot_with(embeds)
-            fd_loss = frechet_distance_loss(
+            fd_loss = compute_frechet_distance_loss(
                 self.mu_ref,
                 self.sigma_ref,
                 feats=all_embeds,

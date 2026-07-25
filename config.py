@@ -52,17 +52,16 @@ def parse_arg():
     parser.add_argument('--training_mode', default='decoder_only', help='the training procedure of the tokenizer', choices=['decoder_only', 'encoder_decoder', 'from_scratch'])
 
     ## Directory Configuration
-    parser.add_argument('--checkpoint_dir', default="", type=str, help='the directory of checkpoint.')
-    parser.add_argument('--results_dir', default="", type=str, help='the directory of results.')
-    parser.add_argument('--saver_dir', default="", type=str, help='the directory of saver.')
+    # NOTE: Need to put them into task-specific paths, not general paths, so specify them in .sh files. The default paths are just for testing.
+    parser.add_argument('--checkpoint_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint", type=str, help='the directory of checkpoint.')
+    parser.add_argument('--results_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results", type=str, help='the directory of results.')
+    parser.add_argument('--saver_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver", type=str, help='the directory of saver.')
     parser.add_argument('--reconstruction_dir', default="", type=str, help='the directory of saver.')
     parser.add_argument('--generation_dir', default="", type=str, help='the directory of saver.')
     parser.add_argument('--yaml_dir', default="", type=str, help='the directory of yaml file.')
-    parser.add_argument('--fid_stats_dir', default="", type=str, help='the directory of fid_stats.')
+    parser.add_argument('--fid_stats_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reference_stats", type=str, help='the directory of fid_stats.')
     parser.add_argument('--eval_checkpoint', default="", type=str, help='post-trained tokenizer checkpoint used for rFID/gFID evaluation.')
     parser.add_argument('--eval_name', default="", type=str, help='name used to isolate evaluation outputs; defaults to the checkpoint filename.')
-    parser.add_argument('--fid_reference_path', default="", type=str, help='path to OpenAI VIRTUAL_imagenet256_labeled.npz.')
-    parser.add_argument('--inception_graph_path', default="", type=str, help='path to OpenAI classify_image_graph_def.pb.')
     parser.add_argument('--fid_batch_size', default=64, type=int, help='OpenAI Inception evaluation batch size.')
     parser.add_argument('--eval_num_samples', default=50000, type=int, help='number of samples used for rFID/gFID.')
     parser.add_argument(
