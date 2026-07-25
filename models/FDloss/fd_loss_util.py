@@ -23,6 +23,7 @@ class FeatureQueue(torch.nn.Module):
         self.online_accum = online_accum
         self.ema_beta = ema_beta
         self.ema_stats = ema_beta > 0.0
+        print("ema_stats:", self.ema_stats)
 
         if self.ema_stats:
             self.register_buffer("mu_ema", torch.zeros(feat_dim, dtype=torch.float64))

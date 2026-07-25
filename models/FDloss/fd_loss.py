@@ -10,12 +10,15 @@ class FrechetLoss(nn.Module):
         self.extractor = FeatureExtractor(extractor_name=extractor_name)
         self.config = get_extractor_config(extractor_name)
         self.fd_loss_type = fd_loss_type.lower()
+
+        ### hyperparameter configuration according to the extractor_name
         self.ema_beta = get_fd_loss_default("ema_beta")
         self.queue_size = get_fd_loss_default("queue_size")
         self.use_sigma_ref_sqrt = get_fd_loss_default("use_sigma_ref_sqrt") 
         self.online_accumulate = get_fd_loss_default("online_accumulate") 
         self.ref_stats_path = self.config.rec_stats_path
         self.pool_type = self.config.pool_type
+        self.feat_dim = self.config.feat_dim
 
         ### load reference stats 
         mu_ref, sigma_ref = load_mu_and_sigma_reference(fid_stats_path=self.ref_stats_path, pool_type=self.pool_type)
@@ -23,17 +26,14 @@ class FrechetLoss(nn.Module):
         self.register_buffer("sigma_ref", sigma_ref)
 
         if self.use_sigma_ref_sqrt:
-            sigma_ref_sqrt = precompute_sigma_sqrt(sigma_ref)
+            sigma_ref_sqrt = precompute_sigma_ref_sqrt(sigma_ref)
             self.register_buffer("sigma_ref_sqrt", sigma_ref_sqrt)
 
+        ### feature queue configuration
         if self.fd_loss_type == "queue":
-            queue_size = get_fd_loss_default("queue_size")
-            self.feature_queue = FeatureQueue(queue_size, self.extractor.feat_dim)
-            self.ema_stats = None
+            self.feature_queue = FeatureQueue(size=self.queue_size, feat_dim=self.feat_dim, online_accum=self.online_accumulate, ema_beta=0.0)
         elif self.fd_loss_type == "ema":
-            ema_beta = get_fd_loss_default("ema_beta")
-            self.feature_queue = None
-            self.ema_stats = EMAFeatureStats(self.extractor.feat_dim, ema_beta)
+            self.feature_queue = FeatureQueue(size=self.queue_size, feat_dim=self.feat_dim, online_accum=self.online_accumulate, ema_beta=self.ema_beta)
         else:
             raise ValueError("fd_loss_type must be either 'ema' or 'queue'")
 

@@ -6,6 +6,7 @@ from tqdm import tqdm
 
 from metric.metric import LPIPS, PSNR, SSIM
 from utils.util import Pack
+from models.FDloss.evalutor import FDEvaluator
 
 
 def is_main_process():
@@ -14,7 +15,7 @@ def is_main_process():
     return int(os.environ.get("LOCAL_RANK", 0)) == 0
 
 
-def eval_one_epoch(model, epoch, val_dataloader, len_val_set):
+def eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set):
     module = model.module if hasattr(model, "module") else model
     module.eval_mode()
 
@@ -22,8 +23,14 @@ def eval_one_epoch(model, epoch, val_dataloader, len_val_set):
     psnr_metric = PSNR(device=device)
     ssim_metric = SSIM()
     lpips_metric = LPIPS(device=device)
-    psnr, ssim, lpips, rec_loss, total_num = 0.0, 0.0, 0.0, 0.0, 0.0
+    inception_metric = FDEvaluator(extractor_name='Inception-v3', eval_mode="reconstruction")
+    convnext_metric = FDEvaluator(extractor_name='ConvNeXt-v2', eval_mode="reconstruction")
+    dino_metric = FDEvaluator(extractor_name='DINOv2', eval_mode="reconstruction")
+    mae_metric = FDEvaluator(extractor_name='MAE', eval_mode="reconstruction")
+    siglip_metric = FDEvaluator(extractor_name='SigLIP2', eval_mode="reconstruction")
+    clip_metric = FDEvaluator(extractor_name='CLIP', eval_mode="reconstruction")
 
+    psnr, ssim, lpips, rec_loss, rFID, rIS, rFD_convnext, rFD_dino, rFD_mae, rFD_siglip, rFD_clip, total_num = 0.0, 0.0, 0.0, 0.0, 0.0
     iterator = tqdm(val_dataloader, desc=f"Eval epoch {epoch}", disable=not is_main_process())
     for x, labels in iterator:
         x = x.to(device, non_blocking=True)
@@ -31,7 +38,14 @@ def eval_one_epoch(model, epoch, val_dataloader, len_val_set):
         batch_size = x.size(0)
 
         with torch.no_grad():
-            x_rec, rec_loss_eval = module.collect_eval_info(x, labels=labels)
+            x_rec, = module.standard_reconstruction(x)
+            inception_metric.updates(x_rec)
+            convnext_metric.updates(x_rec)
+            dino_metric.updates(x_rec)
+            mae_metric.updates(x_rec)
+            siglip_metric.updates(x_rec)
+            clip_metric .updates(x_rec)
+
             x_norm = (x + 1.0) / 2.0
             x_rec_norm = torch.clamp((x_rec + 1.0) / 2.0, 0, 1)
 
@@ -51,6 +65,11 @@ def eval_one_epoch(model, epoch, val_dataloader, len_val_set):
         rec_loss += batch_rec_loss.item()
         total_num += batch_total.item()
 
+    rFID, rIS, _ = inception_metric.finalize()
+    rFD_convnext, _, _ = convnext_metric.finalize()
+    ..., etc
+
+
     module.train_mode()
     denom = max(float(len_val_set), 1.0)
     return Pack(
@@ -58,4 +77,39 @@ def eval_one_epoch(model, epoch, val_dataloader, len_val_set):
         ssim=ssim / len_val_set,
         lpips=lpips / len_val_set,
         rec_loss=rec_loss / total_num,
+        rFID = rFID, 
+        rIS = rIS, 
+        rFD_convnext = rFD_convnext, 
     )
+
+def eval_generative_performance(model, generator):
+
+    inception_metric = FDEvaluator(extractor_name='Inception-v3', eval_mode="generation")
+    convnext_metric = FDEvaluator(extractor_name='ConvNeXt-v2', eval_mode="generation")
+    dino_metric = FDEvaluator(extractor_name='DINOv2', eval_mode="generation")
+    mae_metric = FDEvaluator(extractor_name='MAE', eval_mode="generation")
+    siglip_metric = FDEvaluator(extractor_name='SigLIP2', eval_mode="generation")
+    clip_metric = FDEvaluator(extractor_name='CLIP', eval_mode="generation")
+
+    ''' refer to standard generation process ''''
+    while (generate 50k images):
+        x_gen, = generator.standard_generation(label)
+        inception_metric.updates(x_rec)
+        convnext_metric.updates(x_rec)
+        dino_metric.updates(x_rec)
+        mae_metric.updates(x_rec)
+        siglip_metric.updates(x_rec)
+        clip_metric .updates(x_rec)
+
+
+    gFID, gIS, _ = inception_metric.finalize()
+    gFD_convnext, _, _ = convnext_metric.finalize()
+    ..., etc
+
+    return Pack(
+        gFID= gFID,
+        gIS= gIS,
+        gFD_convnext=gFD_convnext,
+        ..., etc
+    )
+

@@ -19,7 +19,8 @@ from utils.distributed import init_distributed_mode
 from data.dataloader import build_dataloader
 from models.losses import TrainingLoss
 from models.tokenizer import Tokenizer
-from eval_epoch import eval_one_epoch
+from models.generator import Generator 
+from eval_epoch import eval_reconstruction_performance, eval_generative_performance
 
 def is_main_process():
     """Check if current process is main (rank 0)."""
@@ -73,7 +74,8 @@ def main_worker(args):
     if loss_fn.module.perceptual_loss is not None:
         loss_fn.module.perceptual_loss.eval()
 
-    results_eval = {'epoch': [], 'psnr': [], 'ssim': [], 'lpips': [], 'rec_loss': []}
+    reconstruction_results_eval = {'epoch': [], 'psnr': [], 'ssim': [], 'lpips': [], 'rec_loss': [], 'rFID':[], 'rIS':[], ..., etc}
+    generation_results_eval = {'gFID':[], 'gIS':[], ..., etc}
     train_loss = LossManager()
 
     if is_main_process():
@@ -160,7 +162,7 @@ def main_worker(args):
         # ============================================================
         if epoch % args.eval_epochs == 0:
             with torch.no_grad():
-                results_pack = eval_one_epoch(model, epoch, val_dataloader, len_val_set)
+                results_pack = eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set)
             
             if is_main_process():
                 results_eval['epoch'].append(epoch)
@@ -168,6 +170,7 @@ def main_worker(args):
                 results_eval['ssim'].append(results_pack.ssim)
                 results_eval['lpips'].append(results_pack.lpips)
                 results_eval['rec_loss'].append(results_pack.rec_loss)
+                ..., etc
                 
                 print(f"\nEvaluation Results:")
                 print(f"  PSNR: {results_pack.psnr:.2f}")
@@ -201,6 +204,14 @@ def main_worker(args):
             'optimizer_disc': optimizer_disc.state_dict() if optimizer_disc is not None else None,
             'args': vars(args),
         }, is_best=False, filename=checkpoint_path)
+
+
+    ### similar to reconstruction, final epoch, evaluate the generation performance
+    if args.training_mode == "decoder_only":
+        generator = Generator(generator_name=args.generator_name)
+        results_pack = eval_reconstruction_performance(model, generator)
+        save to csv file, follow reconstruction results, save to results_dir
+
     
     if getattr(args, "distributed", False):
         dist.destroy_process_group()
