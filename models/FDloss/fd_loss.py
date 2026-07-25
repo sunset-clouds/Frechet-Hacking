@@ -5,7 +5,7 @@ from models.FDloss.registry import get_fd_loss_default, get_extractor_config
 from models.FDloss.fd_loss_util import FeatureQueue, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
 
 class FrechetLoss(nn.Module):
-    def __init__(self, extractor_name, fd_loss_type):
+    def __init__(self, extractor_name, fd_loss_type, fid_stats_dir):
         super(FrechetLoss, self).__init__()
         self.extractor = FeatureExtractor(extractor_name=extractor_name)
         self.config = get_extractor_config(extractor_name)
@@ -16,7 +16,7 @@ class FrechetLoss(nn.Module):
         self.queue_size = get_fd_loss_default("queue_size")
         self.use_sigma_ref_sqrt = get_fd_loss_default("use_sigma_ref_sqrt") 
         self.online_accumulate = get_fd_loss_default("online_accumulate") 
-        self.ref_stats_path = self.config.rec_stats_path
+        self.ref_stats_path = os.path.join(fid_stats_dir, self.config.rec_stats_path) 
         self.pool_type = self.config.pool_type
         self.feat_dim = self.config.feat_dim
 

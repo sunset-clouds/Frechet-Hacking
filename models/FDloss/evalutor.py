@@ -27,7 +27,7 @@ class FDEvaluator:
 
     Inception Score is only computed when ``has_logits=True`` (InceptionV3).
     """
-    def __init__(self, extractor_name, eval_mode="reconstruction"):
+    def __init__(self, extractor_name, eval_mode="reconstruction", fid_stats_dir):
         self.repr_model = FeatureExtractor(extractor_name)
         self.config = get_extractor_config(extractor_name)
         self.feat_dim = self.config.feat_dim
@@ -35,7 +35,10 @@ class FDEvaluator:
         self.pool_type = self.config.pool_type
 
         self.ref_stats_path = self.config.rec_stats_path if eval_mode=="reconstruction" else self.config.gen_stats_path
-        ref = np.load(self.ref_stats_path)
+        ## os.path.join
+        
+
+        ref = np.load(os.path.join(fid_stats_dir, self.ref_stats_path))
         self.ref_mu = ref["mu"].astype(np.float64)
         self.ref_sigma = ref["sigma"].astype(np.float64)
 
