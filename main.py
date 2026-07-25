@@ -209,14 +209,19 @@ def main_worker(args):
     ### similar to reconstruction, final epoch, evaluate the generation performance
     if args.training_mode == "decoder_only":
         generator = Generator(generator_name=args.generator_name)
+        generator = generator.to(device)
+        if getattr(args, "distributed", False):
+            generator = DDP(generator.to(device), device_ids=[args.gpu], find_unused_parameters=True)
+
         results_pack = eval_reconstruction_performance(model, generator)
         save to csv file, follow reconstruction results, save to results_dir
+
+        data_frame.to_csv(f'{args.results_dir}/eval_{args.saver_name_pre}_gen_results.csv', index_label='index')
 
     
     if getattr(args, "distributed", False):
         dist.destroy_process_group()
 
- 
 if __name__ == '__main__':
     os.environ['NCCL_TIMEOUT_IN_MS'] = '7200000'
     

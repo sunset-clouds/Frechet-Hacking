@@ -38,7 +38,7 @@ def eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set):
         batch_size = x.size(0)
 
         with torch.no_grad():
-            x_rec, = module.standard_reconstruction(x)
+            x_rec = module.standard_reconstruction(x)
             inception_metric.updates(x_rec)
             convnext_metric.updates(x_rec)
             dino_metric.updates(x_rec)
@@ -69,7 +69,6 @@ def eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set):
     rFD_convnext, _, _ = convnext_metric.finalize()
     ..., etc
 
-
     module.train_mode()
     denom = max(float(len_val_set), 1.0)
     return Pack(
@@ -79,10 +78,13 @@ def eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set):
         rec_loss=rec_loss / total_num,
         rFID = rFID, 
         rIS = rIS, 
-        rFD_convnext = rFD_convnext, 
+        rFD_convnext = rFD_convnext, ..., etc
     )
 
 def eval_generative_performance(model, generator):
+    module = model.module if hasattr(model, "module") else model
+    module.eval_mode()
+    generator.eval()
 
     inception_metric = FDEvaluator(extractor_name='Inception-v3', eval_mode="generation")
     convnext_metric = FDEvaluator(extractor_name='ConvNeXt-v2', eval_mode="generation")
@@ -93,13 +95,14 @@ def eval_generative_performance(model, generator):
 
     ''' refer to standard generation process ''''
     while (generate 50k images):
-        x_gen, = generator.standard_generation(label)
-        inception_metric.updates(x_rec)
-        convnext_metric.updates(x_rec)
-        dino_metric.updates(x_rec)
-        mae_metric.updates(x_rec)
-        siglip_metric.updates(x_rec)
-        clip_metric .updates(x_rec)
+        z_gen = generator.standard_generation(label)
+        x_gen = module.latent_to_image(z_gen):
+        inception_metric.updates(x_gen)
+        convnext_metric.updates(x_gen)
+        dino_metric.updates(x_gen)
+        mae_metric.updates(x_gen)
+        siglip_metric.updates(x_gen)
+        clip_metric .updates(x_gen)
 
 
     gFID, gIS, _ = inception_metric.finalize()
