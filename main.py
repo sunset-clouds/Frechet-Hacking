@@ -71,6 +71,7 @@ def main_worker(args):
     loss_fn = loss_fn.to(device)
     if getattr(args, "distributed", False) and any(param.requires_grad for param in loss_fn.parameters()):
         loss_fn = DDP(loss_fn, device_ids=[args.gpu])
+
     loss_fn.train()
     if loss_fn.module.perceptual_loss is not None:
         loss_fn.module.perceptual_loss.eval()
@@ -169,7 +170,7 @@ def main_worker(args):
                 x = x.to(device, non_blocking=True)
                 x_rec = model(x)
                 if filled < 50000:
-                    filled  = loss_fn.module.fd_loss.updates(x_rec,  filled=filled)
+                    filled  = loss_fn.module.fd_loss.updates(x_rec, filled=filled)
                     print("filled:", filled)
                 else:
                     break
@@ -191,7 +192,6 @@ def main_worker(args):
     #     for step, (x, labels) in enumerate(train_dataloader):
     #         with torch.autocast(device_type='cuda', dtype=torch.float32):
     #             x = x.to(device, non_blocking=True)
-    #             labels = labels.to(device, non_blocking=True)
 
     #             optimizer.zero_grad()
     #             x_rec = model(x)
@@ -226,6 +226,7 @@ def main_worker(args):
     #                 torch.nn.utils.clip_grad_norm_(disc_para, 1.0)
     #                 optimizer_disc.step()
     #                 gen_loss_pack.add(d_loss_pack)
+    
     #             torch.cuda.synchronize()
 
     #         train_loss.add_loss(gen_loss_pack)
