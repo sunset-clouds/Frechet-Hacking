@@ -34,9 +34,7 @@ class FDEvaluator:
         self.has_logits = self.config.is_inception
         self.pool_type = self.config.pool_type
 
-        self.ref_stats_path = self.config.rec_stats_path if eval_mode=="reconstruction" else self.config.gen_stats_path
-        ## os.path.join
-        
+        self.ref_stats_path = self.config.rec_stats_path if eval_mode=="reconstruction" else self.config.gen_stats_path        
 
         ref = np.load(os.path.join(fid_stats_dir, self.ref_stats_path))
         self.ref_mu = ref["mu"].astype(np.float64)
