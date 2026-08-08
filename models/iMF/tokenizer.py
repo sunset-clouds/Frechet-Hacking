@@ -73,7 +73,6 @@ class iMFTokenizer(nn.Module):
             decoder = decoder.module
         return decoder.conv_out.weight
 
-    @torch.no_grad()
     def extract_latents(self, x):
         latents = self.vae.encode(x).latent_dist.mean
         return (latents - self.mean) / self.std

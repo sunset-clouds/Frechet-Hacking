@@ -52,31 +52,36 @@ def eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set, f
             batch_lpips = lpips_metric(x_norm, x_rec_norm).sum()
             batch_psnr = psnr_metric(x_norm, x_rec_norm).sum()
             batch_ssim = ssim_metric(x_norm, x_rec_norm).sum()
+            batch_rec_loss = (x - x_rec).square().flatten(1).mean(1).sum()
             batch_total = torch.tensor(batch_size, device=device, dtype=torch.float32)
 
         if dist.is_available() and dist.is_initialized():
-            for value in [batch_lpips, batch_psnr, batch_ssim, batch_total]:
+            for value in [batch_lpips, batch_psnr, batch_ssim, batch_rec_loss, batch_total]:
                 dist.all_reduce(value, op=dist.ReduceOp.SUM)
 
         lpips += batch_lpips.item()
         psnr += batch_psnr.item()
         ssim += batch_ssim.item()
+        rec_loss += batch_rec_loss.item()
         total_num += batch_total.item()
 
-    rFID, rIS, _ = inception_metric.finalize()
-    rFD_convnext, _, _ = convnext_metric.finalize()
-    rFD_dino, _, _ = dino_metric.finalize()
-    rFD_mae, _, _ = mae_metric.finalize()
-    rFD_siglip, _, _ = siglip_metric.finalize()
-    rFD_clip, _, _ = clip_metric.finalize()
+    inception_results = inception_metric.finalize()
+    rFID = inception_results["fd"]
+    rIS = inception_results["inception_score"]
+
+    rFD_convnext = convnext_metric.finalize()["fd"]
+    rFD_dino = dino_metric.finalize()["fd"]
+    rFD_mae = mae_metric.finalize()["fd"]
+    rFD_siglip = siglip_metric.finalize()["fd"]
+    rFD_clip = clip_metric.finalize()["fd"]
 
     module.train_mode()
     denom = max(float(len_val_set), 1.0)
     return Pack(
-        psnr=psnr / len_val_set,
-        ssim=ssim / len_val_set,
-        lpips=lpips / len_val_set,
-        rec_loss=rec_loss / total_num,
+        psnr=psnr / denom,
+        ssim=ssim / denom,
+        lpips=lpips / denom,
+        rec_loss=rec_loss / max(total_num, 1.0),
         rFID = rFID, 
         rIS = rIS, 
         rFD_convnext = rFD_convnext,
@@ -177,12 +182,15 @@ def eval_generative_performance(
             siglip_metric.update(x_gen)
             clip_metric.update(x_gen)
 
-    gFID, gIS, _ = inception_metric.finalize()
-    gFD_convnext, _, _ = convnext_metric.finalize()
-    gFD_dino, _, _ = dino_metric.finalize()
-    gFD_mae, _, _ = mae_metric.finalize()
-    gFD_siglip, _, _ = siglip_metric.finalize()
-    gFD_clip, _, _ = clip_metric.finalize()
+    inception_results = inception_metric.finalize()
+    gFID = inception_results["fd"]
+    gIS = inception_results["inception_score"]
+
+    gFD_convnext = convnext_metric.finalize()["fd"]
+    gFD_dino = dino_metric.finalize()["fd"]
+    gFD_mae = mae_metric.finalize()["fd"]
+    gFD_siglip = siglip_metric.finalize()["fd"]
+    gFD_clip = clip_metric.finalize()["fd"]
 
     module.train_mode()
 

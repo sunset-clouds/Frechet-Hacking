@@ -1,8 +1,10 @@
+import os
+
 import torch
 from torch import nn
 from models.FDloss.feature_extractor import FeatureExtractor
 from models.FDloss.registry import get_fd_loss_default, get_extractor_config
-from models.FDloss.fd_loss_util import FeatureQueue, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
+from models.FDloss.fd_loss_util import FeatureQueue, compute_frechet_distance_loss, diff_all_gather, precompute_sigma_ref_sqrt, load_mu_and_sigma_reference
 
 class FrechetLoss(nn.Module):
     def __init__(self, extractor_name, fd_loss_type, fid_stats_dir):
@@ -25,9 +27,8 @@ class FrechetLoss(nn.Module):
         self.register_buffer("mu_ref", mu_ref)
         self.register_buffer("sigma_ref", sigma_ref)
 
-        if self.use_sigma_ref_sqrt:
-            sigma_ref_sqrt = precompute_sigma_ref_sqrt(sigma_ref)
-            self.register_buffer("sigma_ref_sqrt", sigma_ref_sqrt)
+        sigma_ref_sqrt = precompute_sigma_ref_sqrt(sigma_ref) if self.use_sigma_ref_sqrt else None
+        self.register_buffer("sigma_ref_sqrt", sigma_ref_sqrt)
 
         ### feature queue configuration
         if self.fd_loss_type == "queue":

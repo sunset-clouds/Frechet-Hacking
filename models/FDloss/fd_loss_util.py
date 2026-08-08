@@ -3,6 +3,8 @@ import torch
 import numpy as np
 import torch.distributed
 
+logger = logging.getLogger(__name__)
+
 class FeatureQueue(torch.nn.Module):
     """Circular buffer of features for FID computation.
 
@@ -162,7 +164,8 @@ class FeatureQueue(torch.nn.Module):
             self.feats[ptr : self.size] = new_det[:first]
             self.feats[: n - first] = new_det[first:]
         self.ptr[0] = (ptr + n) % self.size
-
+        # print pointer for debugging
+        print(f"[FeatureQueue] Enqueue {n} features, new pointer: {self.pointer}")
     # -- Internal helpers ------------------------------------------------------
 
     def _get_evicted_feats(self, n: int) -> torch.Tensor:

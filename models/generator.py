@@ -12,7 +12,7 @@ class Generator(nn.Module):
     def eval_mode(self):
         return self.model.eval_mode()
 
-    def standard_generation(self, batch_size, labels=None, use_cfg=False, device=None, seeds=None):
+    def standard_generation(self, batch_size, labels=None, use_cfg=True, device=None, seeds=None):
         return self.model.standard_generation(
             batch_size=batch_size,
             labels=labels,

@@ -21,8 +21,8 @@ def parse_arg():
     ### Dataset and Dataloader Configuration
     parser.add_argument('--dataset_dir', default="/datasets/", type=str, help='the directory of dataset') 
     parser.add_argument('--dataset_name', default='ImageNet', help='the name of dataset', choices=['ImageNet'])
-    parser.add_argument('--global_batch_size', type=int, default=128, help="the size of batch samples")
-    parser.add_argument('--workers', default=10, type=int, metavar='N', help='number of data loader workers')
+    parser.add_argument('--global_batch_size', type=int, default=32, help="the size of batch samples")
+    parser.add_argument('--workers', default=8, type=int, metavar='N', help='number of data loader workers')
     parser.add_argument('--resolution', type=int, choices=[256], default=256, help='resolution of train and test dataset')
     parser.add_argument('--channels', default=3, type=int, metavar='N', help='the channels of images')
     
@@ -31,7 +31,7 @@ def parse_arg():
     parser.add_argument('--generator_name', default='iMF-B-2', help='generative model name', choices=['iMF-B-2', 'iMF-M-2', 'iMF-L-2', 'iMF-XL-2'])
     parser.add_argument('--extractor_name', default='Inception-v3', help='feature extractor name', choices=['Inception-v3', 'ConvNeXt-v2', 'DINOv2', 'MAE', 'SigLIP2', 'CLIP'])
     parser.add_argument('--fd_loss_type', default='ema', help='FD-loss computation methods', choices=['ema', 'queue'])
-    parser.add_argument("--use_cfg", action="store_true", default=False)
+    parser.add_argument("--use_cfg", action="store_true", default=True, help="whether to use classifier-free guidance during generation")
 
     ### Loss Configuration
     parser.add_argument('--rec_weight', type=float, default=0.0, help='The weight for the reconstruction loss. Setting it to 0.0 disables this loss.')
@@ -42,31 +42,26 @@ def parse_arg():
     parser.add_argument('--disc_cr_loss_weight', type=float, default=4.0, help='disc_cr_loss_weight. This value is fixed.')
 
     ### Training Configuration
-    parser.add_argument('--epochs', type=int, default=10, help="training epochs for tokenizer adaptation.")
+    parser.add_argument('--epochs', type=int, default=5, help="training epochs for tokenizer adaptation.")
     parser.add_argument('--disc_start_epoch', type=int, default=0, help='epoch to start discriminator training, if disc_weight is not set to 0.0')
     parser.add_argument('--eval_epochs', type=int, default=1, help="epochs for each eval, 1 epochs for ImageNet.")
     parser.add_argument('--lr', default=1e-5, type=float, metavar='LR', help='initial learning rate.')
     parser.add_argument('--dropout', help='dropout for the model', type=float, default=0.0)
     parser.add_argument('--seed', help='random seed', type=int, default=3407)
     parser.add_argument('--weight_decay', help='weight decay for optimizer', type=float, default=0.0001)
-    parser.add_argument('--training_mode', default='decoder_only', help='the training procedure of the tokenizer', choices=['decoder_only', 'encoder_decoder', 'from_scratch'])
+    parser.add_argument('--training_mode', default='encoder_decoder', help='the training procedure of the tokenizer', choices=['decoder_only', 'encoder_decoder', 'from_scratch'])
 
     ## Directory Configuration
     # NOTE: Need to put them into task-specific paths, not general paths, so specify them in .sh files. The default paths are just for testing.
-    parser.add_argument('--checkpoint_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint", type=str, help='the directory of checkpoint.')
-    parser.add_argument('--results_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results", type=str, help='the directory of results.')
+    parser.add_argument('--checkpoint_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint/A1-Sensitivity-Analyses", type=str, help='the directory of checkpoint.')
+    parser.add_argument('--results_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results/A1-Sensitivity-Analyses", type=str, help='the directory of results.')
     parser.add_argument('--saver_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver", type=str, help='the directory of saver.')
-    parser.add_argument('--reconstruction_dir', default="", type=str, help='the directory of saver.')
-    parser.add_argument('--generation_dir', default="", type=str, help='the directory of saver.')
-    parser.add_argument('--yaml_dir', default="", type=str, help='the directory of yaml file.')
+    parser.add_argument('--reconstruction_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/reconstruction", type=str, help='the directory of saver.')
+    parser.add_argument('--generation_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/generation", type=str, help='the directory of saver.')
+    parser.add_argument('--yaml_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/yaml", type=str, help='the directory of yaml file.')
     parser.add_argument('--fid_stats_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reference_stats", type=str, help='the directory of fid_stats.')
-    parser.add_argument('--eval_checkpoint', default="", type=str, help='post-trained tokenizer checkpoint used for rFID/gFID evaluation.')
-    parser.add_argument('--eval_name', default="", type=str, help='name used to isolate evaluation outputs; defaults to the checkpoint filename.')
-    parser.add_argument('--fid_batch_size', default=64, type=int, help='OpenAI Inception evaluation batch size.')
-    parser.add_argument('--eval_num_samples', default=50000, type=int, help='number of samples used for rFID/gFID.')
-    parser.add_argument('--sampling_protocol', default='indexed', choices=['indexed', 'fd_loss'], help='indexed uses per-image deterministic seeds; fd_loss matches the released evaluator RNG stream.')
     parser.add_argument('--generation_dtype', default='fp32', choices=['fp32', 'bf16'], help='autocast dtype for generation; released FD-Loss evaluation uses bf16.')
-    parser.add_argument('--tokenizer_ckpt_path', default="", type=str, help='the directory of pretrained tokenizer model checkpoint path.')
+    parser.add_argument('--tokenizer_ckpt_path', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/assets/sd-vae-ft-mse", type=str, help='the directory of pretrained tokenizer model checkpoint path.')
     parser.add_argument('--generator_ckpt_path', default="", type=str, help='the directory of pretrained generator model checkpoint path.')
     parser.add_argument('--nnodes', default=-1, type=int, help='node rank for distributed training.')
     parser.add_argument('--node_rank', default=-1, type=int, help='node rank for distributed training.')
@@ -80,14 +75,6 @@ def parse_arg():
     args.world_size = int(os.environ.get("WORLD_SIZE", 1))
     args.batch_size = round(args.global_batch_size/args.world_size)
     args.workers = min(max(0, args.workers), args.batch_size)
-
-    if not args.eval_name:
-        if args.eval_checkpoint:
-            checkpoint_name = os.path.basename(args.eval_checkpoint)
-            args.eval_name = checkpoint_name.removesuffix('.pth.tar').removesuffix('.pth')
-        else:
-            args.eval_name = 'pretrained'
-
     args.model_pre = '{}_{}_{}_{}_{}'.format(args.tokenizer_name, args.generator_name, args.extractor_name, args.fd_loss_type, args.training_mode)
     args.loss_pre = '{}_{}_{}_{}'.format(args.rec_weight, args.perceptual_weight, args.disc_weight, args.fd_weight)
     args.saver_name_pre =  args.model_pre + '_' + args.loss_pre 

@@ -38,8 +38,13 @@ class TrainingLoss(nn.Module):
     def __init__(self, args):
         super(TrainingLoss, self).__init__()
         self.args = args
+<<<<<<< HEAD
         self.fd_loss = FrechetLoss(args.extractor_name, args.fd_loss_type) if args.fd_weight > 0 else None
         self.perceptual_loss = PerceptualLoss(model_name="lpips-convnext_s-1.0-0.1").eval() if args.perceptual_weight > 0 else None
+=======
+        self.fd_loss = FrechetLoss(args.extractor_name, args.fd_loss_type, args.fid_stats_dir) if args.fd_weight > 0 else None
+        self.perceptual_loss = PerceptualLoss(model_name="lpips-convnext_s-1.0-0.1").eval() if args.perceptual_weight > 0 else None        
+>>>>>>> 19577e4 (2026-08-08)
         self.discriminator = DinoDiscriminator() if args.disc_weight > 0 else None
         self.lecam_ema = LeCAM_EMA() if args.disc_weight > 0 else None
         self.disc_adaptive_weight = True if args.disc_weight > 0 else None
