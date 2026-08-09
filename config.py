@@ -53,11 +53,9 @@ def parse_arg():
 
     ## Directory Configuration
     # NOTE: Need to put them into task-specific paths, not general paths, so specify them in .sh files. The default paths are just for testing.
-    parser.add_argument('--checkpoint_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint/A1-Sensitivity-Analyses", type=str, help='the directory of checkpoint.')
-    parser.add_argument('--results_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results/A1-Sensitivity-Analyses", type=str, help='the directory of results.')
+    parser.add_argument('--checkpoint_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint", type=str, help='the directory of checkpoint.')
+    parser.add_argument('--results_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results", type=str, help='the directory of results.')
     parser.add_argument('--saver_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver", type=str, help='the directory of saver.')
-    parser.add_argument('--reconstruction_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/reconstruction", type=str, help='the directory of saver.')
-    parser.add_argument('--generation_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/generation", type=str, help='the directory of saver.')
     parser.add_argument('--yaml_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/yaml", type=str, help='the directory of yaml file.')
     parser.add_argument('--fid_stats_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reference_stats", type=str, help='the directory of fid_stats.')
     parser.add_argument('--generation_dtype', default='fp32', choices=['fp32', 'bf16'], help='autocast dtype for generation; released FD-Loss evaluation uses bf16.')
@@ -78,6 +76,9 @@ def parse_arg():
     args.model_pre = '{}_{}_{}_{}_{}'.format(args.tokenizer_name, args.generator_name, args.extractor_name, args.fd_loss_type, args.training_mode)
     args.loss_pre = '{}_{}_{}_{}'.format(args.rec_weight, args.perceptual_weight, args.disc_weight, args.fd_weight)
     args.saver_name_pre =  args.model_pre + '_' + args.loss_pre 
+
+    args.reconstruction_dir = os.path.join(args.saver_dir, 'reconstruction')
+    args.generation_dir = os.path.join(args.saver_dir, 'generation')
 
     for path in [
         args.checkpoint_dir,
