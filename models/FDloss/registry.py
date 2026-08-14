@@ -5,7 +5,7 @@ FD_LOSS_DEFAULTS = {
     "ema_beta": 0.999,
     "queue_size": 50000,
     "use_sigma_ref_sqrt": True,
-    "online_accumulate":False,
+    "online_accumulate": False,
 }
 
 class ExtractorConfig:
@@ -16,6 +16,7 @@ class ExtractorConfig:
         target_size: int,
         gen_stats_path: str,
         rec_stats_path: str,
+        train_stats_path: str,
         pool_type: str = "cls",
         is_inception: bool = False,
     ):
@@ -24,12 +25,13 @@ class ExtractorConfig:
         self.target_size = target_size
         self.gen_stats_path = gen_stats_path
         self.rec_stats_path = rec_stats_path
+        self.train_stats_path = train_stats_path
         self.pool_type = pool_type
         self.is_inception = is_inception
 
 _GEN_STATS_ROOT = os.path.join("generation", "fid_stats")
 _REC_STATS_ROOT = os.path.join("reconstruction", "fid_stats")
-
+_TRAIN_STATS_ROOT = os.path.join("training", "fid_stats")
 
 EXTRACTOR_REGISTRY = {
     "Inception-v3": ExtractorConfig(
@@ -38,6 +40,7 @@ EXTRACTOR_REGISTRY = {
         target_size=299,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT, "gen_inception_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOT, "rec_inception_stats.npz"),
+        train_stats_path=os.path.join(_TRAIN_STATS_ROOT, "train_inception_stats.npz"),
         is_inception=True,
         pool_type = "cls",
     ),
@@ -47,6 +50,7 @@ EXTRACTOR_REGISTRY = {
         target_size=224,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT, "gen_convnext_in256_t224_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOT, "rec_convnext_in256_t224_stats.npz"),
+        train_stats_path=os.path.join(_TRAIN_STATS_ROOT, "train_convnext_in256_t224_stats.npz"),
         is_inception=False,
         pool_type = "cls",
     ),
@@ -56,6 +60,7 @@ EXTRACTOR_REGISTRY = {
         target_size=256,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_large_patch14_dinov2_lvd142m_in256_t256_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_large_patch14_dinov2_lvd142m_in256_t256_stats.npz"),
+        train_stats_path=os.path.join(_TRAIN_STATS_ROOT,"train_vit_large_patch14_dinov2_lvd142m_in256_t256_stats.npz"),
         is_inception=False,
         pool_type = "cls",
     ),
@@ -65,6 +70,7 @@ EXTRACTOR_REGISTRY = {
         target_size=224,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_large_patch16_224_mae_in256_t224_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_large_patch16_224_mae_in256_t224_stats.npz"),
+        train_stats_path=os.path.join(_TRAIN_STATS_ROOT,"train_vit_large_patch16_224_mae_in256_t224_stats.npz"),
         is_inception=False,
         pool_type = "cls",
     ),
@@ -74,6 +80,7 @@ EXTRACTOR_REGISTRY = {
         target_size=224,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_so400m_patch16_siglip_256_v2_webli_in256_t224_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_so400m_patch16_siglip_256_v2_webli_in256_t224_stats.npz"),
+        train_stats_path=os.path.join(_TRAIN_STATS_ROOT,"train_vit_so400m_patch16_siglip_256_v2_webli_in256_t224_stats.npz"),
         is_inception=False,
         pool_type = "cls",
     ),
@@ -83,6 +90,7 @@ EXTRACTOR_REGISTRY = {
         target_size=256,
         gen_stats_path=os.path.join(_GEN_STATS_ROOT,"gen_vit_large_patch14_clip_224_openai_in256_t256_stats.npz"),
         rec_stats_path=os.path.join(_REC_STATS_ROOT,"rec_vit_large_patch14_clip_224_openai_in256_t256_stats.npz"),
+        train_stats_path=os.path.join(_TRAIN_STATS_ROOT,"train_vit_large_patch14_clip_224_openai_in256_t256_stats.npz"),
         is_inception=False,
         pool_type = "cls",
     ),

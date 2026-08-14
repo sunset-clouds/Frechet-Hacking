@@ -36,7 +36,7 @@ def main_worker(args):
     rank = dist.get_rank()
     device = rank % torch.cuda.device_count()
     torch.cuda.set_device(device)
-
+    
     model = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode)
     model = model.to(device)
     model = nn.SyncBatchNorm.convert_sync_batchnorm(model)
@@ -95,6 +95,7 @@ def main_worker(args):
             train_sampler.set_epoch(0)
         with torch.no_grad():
             for x, _ in train_dataloader:
+                # TODO: print label information for debugging
                 x = x.to(device, non_blocking=True)
                 x_rec = model(x)
                 filled = loss_module.fd_loss.updates(x_rec, filled=filled)
@@ -300,7 +301,7 @@ def main_worker(args):
 
 if __name__ == '__main__':
     os.environ['NCCL_TIMEOUT_IN_MS'] = '7200000'
-    
+    # parse arguments and set up configuration
     args = config.parse_arg()
     dict_args = vars(args)
     

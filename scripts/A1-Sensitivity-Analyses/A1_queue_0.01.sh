@@ -4,7 +4,7 @@
 #SBATCH --partition=gpubase_h100_b3,gpubase_h100_b4,gpubase_h100_b5
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
 #SBATCH --time=24:00:00
 #SBATCH --gres=gpu:h100:2
@@ -30,9 +30,11 @@ echo "fd_weight: $FD_WEIGHT"
 echo "fd_loss_type: $FD_LOSS_TYPE"
 echo "Python: $(which python)"
 
-torchrun --standalone --nnodes=1 --nproc_per_node=1 main.py \
+torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
     --fd_weight "$FD_WEIGHT" \
     --fd_loss_type "$FD_LOSS_TYPE" \
+    --lr 1e-5 \
+    --global_batch_size 64 \
     --tokenizer_name "iMF-sdvae" \
     --generator_name "iMF-B-2" \
     --extractor_name "Inception-v3" \

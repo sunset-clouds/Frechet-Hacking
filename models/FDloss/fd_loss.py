@@ -18,12 +18,13 @@ class FrechetLoss(nn.Module):
         self.queue_size = get_fd_loss_default("queue_size")
         self.use_sigma_ref_sqrt = get_fd_loss_default("use_sigma_ref_sqrt") 
         self.online_accumulate = get_fd_loss_default("online_accumulate") 
-        self.ref_stats_path = os.path.join(fid_stats_dir, self.config.rec_stats_path) 
+        # self.ref_stats_path = os.path.join(fid_stats_dir, self.config.rec_stats_path) 
         self.pool_type = self.config.pool_type
         self.feat_dim = self.config.feat_dim
+        self.train_stats_path = os.path.join(fid_stats_dir, self.config.train_stats_path)
 
         ### load reference stats 
-        mu_ref, sigma_ref = load_mu_and_sigma_reference(fid_stats_path=self.ref_stats_path, pool_type=self.pool_type)
+        mu_ref, sigma_ref = load_mu_and_sigma_reference(fid_stats_path=self.train_stats_path, pool_type=self.pool_type)
         self.register_buffer("mu_ref", mu_ref)
         self.register_buffer("sigma_ref", sigma_ref)
 
@@ -40,16 +41,16 @@ class FrechetLoss(nn.Module):
 
     def forward(self, x):
         embeds = self.extractor(x)
-        all_feats = diff_all_gather(embeds)
+        all_feats1 = diff_all_gather(embeds)
 
         if self.online_accumulate == True or self.fd_loss_type =="ema":
-            mu, sigma = self.feature_queue.build_feats_stats(all_feats)
+            mu, sigma = self.feature_queue.build_feats_stats(all_feats1)
             fd_loss = compute_frechet_distance_loss(mu_ref=self.mu_ref, sigma_ref=self.sigma_ref, mu=mu, sigma=sigma, sigma_ref_sqrt=self.sigma_ref_sqrt)
         else:
-            all_feats = self.feature_queue.build_feats_snapshot(all_feats)
+            all_feats = self.feature_queue.build_feats_snapshot(all_feats1)
             fd_loss = compute_frechet_distance_loss(mu_ref=self.mu_ref, sigma_ref=self.sigma_ref, all_feats=all_feats, sigma_ref_sqrt=self.sigma_ref_sqrt)
         
-        self.feature_queue.enqueue(all_feats.detach())
+        self.feature_queue.enqueue(all_feats1.detach())
         return fd_loss
 
     def updates(self, x, filled):
