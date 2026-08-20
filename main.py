@@ -95,7 +95,6 @@ def main_worker(args):
             train_sampler.set_epoch(0)
         with torch.no_grad():
             for x, _ in train_dataloader:
-                # TODO: print label information for debugging
                 x = x.to(device, non_blocking=True)
                 x_rec = model(x)
                 filled = loss_module.fd_loss.updates(x_rec, filled=filled)

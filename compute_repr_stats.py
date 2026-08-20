@@ -49,17 +49,14 @@ def parse_args():
                     help="override output filename")
     return p.parse_args()
 
-
 def is_enabled() -> bool:
     return dist.is_available() and dist.is_initialized()
 
 def get_global_rank() -> int:
     return dist.get_rank() if is_enabled() else 0
 
-
 def get_world_size() -> int:
     return dist.get_world_size() if is_enabled() else 1
-
 
 def _parse_slurm_node_list(s: str) -> list[str]:
     nodes = []

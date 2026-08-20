@@ -66,6 +66,8 @@ def parse_arg():
     parser.add_argument('--local-rank', default=-1, type=int, help='node rank for distributed training')
     parser.add_argument('--dist-url', default='tcp://224.66.41.62:23456', type=str, help='url used to set up distributed training.')
     parser.add_argument('--dist-backend', default='nccl', type=str, help='distributed backend.')
+    parser.add_argument('--fid_batch_size', default=64, type=int, help='OpenAI Inception evaluation batch size.')
+    parser.add_argument('--eval_num_samples', default=50000, type=int, help='number of samples used for rFID/gFID.')
     args = parser.parse_args()
 
     args = resolve_model_paths(args)

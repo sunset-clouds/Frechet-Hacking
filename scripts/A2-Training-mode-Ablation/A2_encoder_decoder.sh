@@ -31,7 +31,7 @@ echo "Python: $(which python)"
 torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
     --fd_weight "1.0" \
     --fd_loss_type "ema" \
-    --lr 1e-6 \
+    --lr 1e-5 \
     --global_batch_size 64 \
     --tokenizer_name "iMF-sdvae" \
     --generator_name "iMF-B-2" \

@@ -22,7 +22,7 @@ GENERATOR_DEFAULTS = {
     "normalized": False,
     "fixed_noise": False,
     "num_steps": 1,
-    "use_cfg": False,
+    "use_cfg": True,
 }
 
 MODELS = {

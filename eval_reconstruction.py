@@ -75,28 +75,40 @@ def main_worker(args):
 
     val_dataloader, len_val_set = load_dataset(args)
 
+    eval_name = getattr(args, "eval_name", "sdvae_ft_mse_vanilla")
     reconstruction_name = '{}_{}_{}_{}'.format(
         args.dataset_name,
         args.tokenizer_name,
         args.resolution,
-        args.eval_name,
+        eval_name,
     )
     reconstruction_path = os.path.join(args.reconstruction_dir, reconstruction_name)
+    input_path = os.path.join(
+        args.reconstruction_dir,
+        f"{args.dataset_name}_val_center_crop_{args.resolution}",
+    )
     if args.rank == 0:
         os.makedirs(reconstruction_path, exist_ok=True)
+        os.makedirs(input_path, exist_ok=True)
     if args.distributed:
         dist.barrier()
 
     tokenizer = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode).to(device)
-    load_tokenizer_checkpoint(tokenizer, args.eval_checkpoint)
+    # An empty evaluation checkpoint retains the vanilla VAE loaded from tokenizer_ckpt_path.
+    # If want to evaluate a fine-tuned model, pass its checkpoint path using args.eval_checkpoint (or --eval_checkpoint on the command line).
+    load_tokenizer_checkpoint(tokenizer, getattr(args, "eval_checkpoint", ""))
     tokenizer.eval_mode()
 
-    psnr_metric = PSNR(device=device)
-    ssim_metric = SSIM()
-    lpips_metric = LPIPS(device=device)
-    ssim, psnr, lpips, count = 0.0, 0.0, 0.0, 0
+    # psnr_metric = PSNR(device=device)
+    # ssim_metric = SSIM()
+    # lpips_metric = LPIPS(device=device)
+    # ssim, psnr, lpips, count = 0.0, 0.0, 0.0, 0
     iterator = tqdm(val_dataloader, desc="reconstruct") if args.rank == 0 else val_dataloader
     for x, gi in iterator:
+        input_samples = torch.clamp(127.5 * x + 128.0, 0, 255).permute(0, 2, 3, 1).to(dtype=torch.uint8).numpy()
+        for k, sample in enumerate(input_samples):
+            Image.fromarray(sample).save(os.path.join(input_path, f"{int(gi[k]):06d}.png"))
+
         x = x.to(device, non_blocking=True)
         with torch.no_grad():
             x_rec = tokenizer.standard_reconstruction(x)
@@ -106,59 +118,59 @@ def main_worker(args):
             for k, sample in enumerate(samples):
                 Image.fromarray(sample).save(f"{reconstruction_path}/{int(gi[k]):06d}.png")
 
-            x_norm = (x + 1.0)/2.0
-            x_rec_norm = (x_rec + 1.0)/2.0
+            # x_norm = (x + 1.0)/2.0
+            # x_rec_norm = (x_rec + 1.0)/2.0
 
-            batch_lpips = lpips_metric(x_norm, x_rec_norm).sum()
-            batch_psnr = psnr_metric(x_norm, x_rec_norm).sum()
-            batch_ssim = ssim_metric(x_norm, x_rec_norm).sum()
+            # batch_lpips = lpips_metric(x_norm, x_rec_norm).sum()
+            # batch_psnr = psnr_metric(x_norm, x_rec_norm).sum()
+            # batch_ssim = ssim_metric(x_norm, x_rec_norm).sum()
 
-            ssim += batch_ssim.item()
-            psnr += batch_psnr.item()
-            lpips += batch_lpips.item()
-            count += x.size(0)
+            # ssim += batch_ssim.item()
+            # psnr += batch_psnr.item()
+            # lpips += batch_lpips.item()
+            # count += x.size(0)
 
-    # sum metrics (and sample count) across ranks, then average on rank 0
-    if args.distributed:
-        stats = torch.tensor([psnr, ssim, lpips, float(count)], device=device)
-        dist.all_reduce(stats, op=dist.ReduceOp.SUM)
-        psnr, ssim, lpips, count = stats.tolist()
+    # # sum metrics (and sample count) across ranks, then average on rank 0
+    # if args.distributed:
+    #     stats = torch.tensor([psnr, ssim, lpips, float(count)], device=device)
+    #     dist.all_reduce(stats, op=dist.ReduceOp.SUM)
+    #     psnr, ssim, lpips, count = stats.tolist()
 
-    if args.rank == 0:
-        print("PSNR:"+str(psnr/count)+"  SSIM:"+str(ssim/count)+ "  LPIPS:"+str(lpips/count))
+    # if args.rank == 0:
+    #     print("PSNR:"+str(psnr/count)+"  SSIM:"+str(ssim/count)+ "  LPIPS:"+str(lpips/count))
 
-    if args.distributed:
-        dist.barrier()
-    if args.rank == 0:
-        sample_npz = create_npz_from_sample_folder(reconstruction_path, num=len_val_set)
-        if args.compute_fid:
-            fid, is_score = compute_openai_fid(
-                args.fid_reference_path,
-                sample_npz,
-                args.inception_graph_path,
-                args.fid_batch_size,
-            )
-            result_path = os.path.join(reconstruction_path, "rfid.json")
-            save_eval_results(
-                result_path,
-                metric="rFID",
-                fid=fid,
-                inception_score=is_score,
-                num_samples=len_val_set,
-                reference_npz=args.fid_reference_path,
-                sample_npz=sample_npz,
-                checkpoint=args.eval_checkpoint,
-                psnr=psnr / count,
-                ssim=ssim / count,
-                lpips=lpips / count,
-            )
-            print(f"rFID: {fid:.4f}, IS: {is_score:.4f}")
-            print(f"Saved evaluation results to {result_path}")
-        else:
-            print(f"Saved rFID samples to {sample_npz}; run eval_fid.py in the TensorFlow environment.")
-    if args.distributed:
-        dist.barrier()
-        dist.destroy_process_group()
+    # if args.distributed:
+    #     dist.barrier()
+    # if args.rank == 0:
+    #     sample_npz = create_npz_from_sample_folder(reconstruction_path, num=len_val_set)
+    #     if args.compute_fid:
+    #         fid, is_score = compute_openai_fid(
+    #             args.fid_reference_path,
+    #             sample_npz,
+    #             args.inception_graph_path,
+    #             args.fid_batch_size,
+    #         )
+    #         result_path = os.path.join(reconstruction_path, "rfid.json")
+    #         save_eval_results(
+    #             result_path,
+    #             metric="rFID",
+    #             fid=fid,
+    #             inception_score=is_score,
+    #             num_samples=len_val_set,
+    #             reference_npz=args.fid_reference_path,
+    #             sample_npz=sample_npz,
+    #             checkpoint=args.eval_checkpoint,
+    #             psnr=psnr / count,
+    #             ssim=ssim / count,
+    #             lpips=lpips / count,
+    #         )
+    #         print(f"rFID: {fid:.4f}, IS: {is_score:.4f}")
+    #         print(f"Saved evaluation results to {result_path}")
+    #     else:
+    #         print(f"Saved rFID samples to {sample_npz}; run eval_fid.py in the TensorFlow environment.")
+    # if args.distributed:
+    #     dist.barrier()
+    #     dist.destroy_process_group()
 
 if __name__ == '__main__':
     args = config.parse_arg()

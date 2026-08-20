@@ -29,6 +29,20 @@ class iMFTokenizer(nn.Module):
         except ImportError as exc:
             raise ImportError("iMF-sdvae requires diffusers. Install diffusers first.") from exc
 
+        if self.training_mode == "from_scratch":
+            print("Training VAE from scratch...")
+            return AutoencoderKL(
+                in_channels=3,
+                out_channels=3,
+                down_block_types=("DownEncoderBlock2D",) * 4,
+                up_block_types=("UpDecoderBlock2D",) * 4,
+                block_out_channels=(128, 256, 512, 512),
+                layers_per_block=2,
+                latent_channels=4,
+                norm_num_groups=32,
+                sample_size=registry.EVAL_SIZE,
+            )
+
         model_path = ckpt_path or registry.VAE_DEFAULTS["vae_model"]
         kwargs = {}
         if not os.path.isdir(model_path):

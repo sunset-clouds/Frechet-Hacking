@@ -23,6 +23,7 @@ export PYTHONUNBUFFERED=1
 export NCCL_DEBUG=WARN
 
 TRAINING_MODE="decoder_only"
+GENERATOR_NAME="iMF-B-2"
 
 echo "Job: $SLURM_JOB_ID"
 echo "training_mode: $TRAINING_MODE"
@@ -34,7 +35,7 @@ torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
     --lr 1e-6 \
     --global_batch_size 64 \
     --tokenizer_name "iMF-sdvae" \
-    --generator_name "iMF-B-2" \
+    --generator_name "$GENERATOR_NAME" \
     --extractor_name "Inception-v3" \
     --rec_weight 0.0 \
     --perceptual_weight 0.0 \
@@ -45,4 +46,5 @@ torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
     --training_mode "$TRAINING_MODE" \
     --checkpoint_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint/A2-Training-mode-Ablation" \
     --results_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results/A2-Training-mode-Ablation" \
-    --saver_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A2-Training-mode-Ablation"
+    --saver_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A2-Training-mode-Ablation" \
+    --generator_ckpt_path "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/assets/imf/official-pytorch/$GENERATOR_NAME.pt"
