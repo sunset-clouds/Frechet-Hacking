@@ -75,7 +75,7 @@ def main_worker(args):
 
     val_dataloader, len_val_set = load_dataset(args)
 
-    eval_name = getattr(args, "eval_name", "sdvae_ft_mse_vanilla")
+    eval_name = getattr(args, "eval_name", "vanilla")
     reconstruction_name = '{}_{}_{}_{}'.format(
         args.dataset_name,
         args.tokenizer_name,
@@ -83,10 +83,7 @@ def main_worker(args):
         eval_name,
     )
     reconstruction_path = os.path.join(args.reconstruction_dir, reconstruction_name)
-    input_path = os.path.join(
-        args.reconstruction_dir,
-        f"{args.dataset_name}_val_center_crop_{args.resolution}",
-    )
+    input_path = os.path.join(args.reconstruction_dir)
     if args.rank == 0:
         os.makedirs(reconstruction_path, exist_ok=True)
         os.makedirs(input_path, exist_ok=True)
@@ -94,9 +91,9 @@ def main_worker(args):
         dist.barrier()
 
     tokenizer = Tokenizer(tokenizer_name=args.tokenizer_name, tokenizer_ckpt_path=args.tokenizer_ckpt_path, training_mode=args.training_mode).to(device)
-    # An empty evaluation checkpoint retains the vanilla VAE loaded from tokenizer_ckpt_path.
+    # An empty evaluation checkpoint retains the vanilla VAE loaded from tokenizer_ckpt_path: load_tokenizer_checkpoint(tokenizer, getattr(args, "eval_checkpoint", ""))
     # If want to evaluate a fine-tuned model, pass its checkpoint path using args.eval_checkpoint (or --eval_checkpoint on the command line).
-    load_tokenizer_checkpoint(tokenizer, getattr(args, "eval_checkpoint", ""))
+    load_tokenizer_checkpoint(tokenizer, args.eval_checkpoint)
     tokenizer.eval_mode()
 
     # psnr_metric = PSNR(device=device)
@@ -105,10 +102,6 @@ def main_worker(args):
     # ssim, psnr, lpips, count = 0.0, 0.0, 0.0, 0
     iterator = tqdm(val_dataloader, desc="reconstruct") if args.rank == 0 else val_dataloader
     for x, gi in iterator:
-        input_samples = torch.clamp(127.5 * x + 128.0, 0, 255).permute(0, 2, 3, 1).to(dtype=torch.uint8).numpy()
-        for k, sample in enumerate(input_samples):
-            Image.fromarray(sample).save(os.path.join(input_path, f"{int(gi[k]):06d}.png"))
-
         x = x.to(device, non_blocking=True)
         with torch.no_grad():
             x_rec = tokenizer.standard_reconstruction(x)
