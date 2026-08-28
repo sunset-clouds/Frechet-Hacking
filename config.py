@@ -27,7 +27,7 @@ def parse_arg():
     parser.add_argument('--channels', default=3, type=int, metavar='N', help='the channels of images')
     
     ### Model Configuration
-    parser.add_argument('--tokenizer_name', default='iMF-sdvae', help='tokenizer model name', choices=['iMF-sdvae'])
+    parser.add_argument('--tokenizer_name', default='iMF-sdvae', help='tokenizer model name', choices=['iMF-sdvae', 'llamagen-vq16', 'llamagen-vq8', 'gigatok-vqss', 'titok-l32', 'titok-b64', 'var-vqvae', 'sdvae', 'vavae', 'repae-sdvae', 'rae-dinov2b', 'maetok-b128'])
     parser.add_argument('--generator_name', default='iMF-B-2', help='generative model name', choices=['iMF-B-2', 'iMF-M-2', 'iMF-L-2', 'iMF-XL-2'])
     parser.add_argument('--extractor_name', default='Inception-v3', help='feature extractor name', choices=['Inception-v3', 'ConvNeXt-v2', 'DINOv2', 'MAE', 'SigLIP2', 'CLIP'])
     parser.add_argument('--fd_loss_type', default='ema', help='FD-loss computation methods', choices=['ema', 'queue'])

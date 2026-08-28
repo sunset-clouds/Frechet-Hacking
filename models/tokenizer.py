@@ -8,7 +8,8 @@ class Tokenizer(nn.Module):
             from models.iMF.tokenizer import iMFTokenizer
             self.model = iMFTokenizer(tokenizer_name, tokenizer_ckpt_path, training_mode)
         else:
-            raise ValueError(f"Unsupported tokenizer_name: {tokenizer_name}")
+            from models.adapter import build
+            self.model = build(tokenizer_name, tokenizer_ckpt_path, training_mode)
 
     def train_mode(self):
         return self.model.train_mode()
