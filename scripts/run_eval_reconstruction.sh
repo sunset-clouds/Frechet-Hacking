@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=A3_save_reconstructed_image
+#SBATCH --job-name=A2_save_reconstructed_image
 #SBATCH --account=aip-radu23
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
 #SBATCH --time=01:29:59
 #SBATCH --gres=gpu:2
-#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A3-Extractor-Ablation/A3_save_reconstructed_image_%j.out
-#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A3-Extractor-Ablation/A3_save_reconstructed_image_%j.err
+#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A2-Training-mode-Ablation/A2_save_reconstructed_image_%j.out
+#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A2-Training-mode-Ablation/A2_save_reconstructed_image_%j.err
 
 set -euo pipefail
 
@@ -28,24 +28,25 @@ GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-64}"
 FID_BATCH_SIZE="${FID_BATCH_SIZE:-64}"
 WORKERS="${WORKERS:-8}"
 ###################################################################
-TRAINING_MODE="${TRAINING_MODE:-decoder_only}"
+TRAINING_MODE="${TRAINING_MODE:-encoder_only}"
+EXTRACTOR_NAME="${EXTRACTOR_NAME:-SigLIP2}"
+CHECKPOINT_TAG="${CHECKPOINT_TAG:-final}"
+
 TOKENIZER_NAME="${TOKENIZER_NAME:-iMF-sdvae}"
 GENERATOR_NAME="${GENERATOR_NAME:-iMF-B-2}"
-EXTRACTOR_NAME="${EXTRACTOR_NAME:-MAE}"
 FD_LOSS_TYPE="${FD_LOSS_TYPE:-ema}"
+FD_WEIGHT="${FD_WEIGHT:-1.0}"
 REC_WEIGHT="${REC_WEIGHT:-0.0}"
 PERCEPTUAL_WEIGHT="${PERCEPTUAL_WEIGHT:-0.0}"
 DISC_WEIGHT="${DISC_WEIGHT:-0.0}"
-FD_WEIGHT="${FD_WEIGHT:-1.0}"
 ###################################################################
 SCRATCH_ROOT="${SCRATCH_ROOT:-/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch}"
-CHECKPOINT_DIR="${CHECKPOINT_DIR:-$SCRATCH_ROOT/checkpoint/A3-Extractor-Ablation}"
-SAVER_DIR="${SAVER_DIR:-$SCRATCH_ROOT/saver/A3-Extractor-Ablation}"
-RECONSTRUCTION_DIR="${RECONSTRUCTION_DIR:-$SCRATCH_ROOT/reconstruction/A3-Extractor-Ablation}"
-CHECKPOINT_TAG="${CHECKPOINT_TAG:-final}"
+CHECKPOINT_DIR="${CHECKPOINT_DIR:-$SCRATCH_ROOT/checkpoint/A2-Training-mode-Ablation}"
+SAVER_DIR="${SAVER_DIR:-$SCRATCH_ROOT/saver/A2-Training-mode-Ablation}"
+RECONSTRUCTION_DIR="${RECONSTRUCTION_DIR:-$SCRATCH_ROOT/reconstruction/A2-Training-mode-Ablation}"
 CHECKPOINT_STEM="${TOKENIZER_NAME}_${GENERATOR_NAME}_${EXTRACTOR_NAME}_${FD_LOSS_TYPE}_${TRAINING_MODE}_${REC_WEIGHT}_${PERCEPTUAL_WEIGHT}_${DISC_WEIGHT}_${FD_WEIGHT}"
 EVAL_CHECKPOINT="${EVAL_CHECKPOINT:-$CHECKPOINT_DIR/checkpoint-${CHECKPOINT_STEM}-${CHECKPOINT_TAG}.pth.tar}"
-EVAL_NAME="${EVAL_NAME:-${EXTRACTOR_NAME}_${CHECKPOINT_TAG}}"
+EVAL_NAME="${EVAL_NAME:-${EXTRACTOR_NAME}_${CHECKPOINT_TAG}_${TRAINING_MODE}}"
 ###################################################################
 SAMPLE_DIR="$RECONSTRUCTION_DIR/ImageNet_${TOKENIZER_NAME}_256_${EVAL_NAME}"
 # SAMPLE_NPZ="${SAMPLE_DIR}.npz"
@@ -58,9 +59,9 @@ IMAGENET_ROOT="${IMAGENET_ROOT:-/datasets/imagenet}"
 
 
 case "$TRAINING_MODE" in
-    decoder_only|encoder_decoder|from_scratch) ;;
+    encoder_only|decoder_only|encoder_decoder|from_scratch) ;;
     *)
-        echo "Invalid TRAINING_MODE '$TRAINING_MODE'; expected decoder_only, encoder_decoder, or from_scratch" >&2
+        echo "Invalid TRAINING_MODE '$TRAINING_MODE'; expected encoder_only, decoder_only, encoder_decoder, or from_scratch" >&2
         exit 1
         ;;
 esac
@@ -144,10 +145,10 @@ echo "Reconstructing $NUM_SAMPLES ImageNet validation images with training_mode=
     --fid_batch_size "$FID_BATCH_SIZE" \
     --workers "$WORKERS"
 
-if [[ ! -s "$SAMPLE_NPZ" ]]; then
-    echo "Reconstruction finished without the expected NPZ: $SAMPLE_NPZ" >&2
-    exit 1
-fi
+# if [[ ! -s "$SAMPLE_NPZ" ]]; then
+#     echo "Reconstruction finished without the expected NPZ: $SAMPLE_NPZ" >&2
+#     exit 1
+# fi
 
 # echo "Computing OpenAI rFID/IS..."
 # "$FID_PYTHON" -u eval_fid.py \

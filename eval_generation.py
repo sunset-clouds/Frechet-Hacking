@@ -19,7 +19,7 @@ NUM_CLASSES = 1000
 
 #######################################################
 #       generation process                            #
-# use models.generator.py and models.tokenizer.py 
+# use models.generator.py and models.tokenizer.py
 # models.generator.standard_generation to generate zg
 # use models.tokenizer.latent_to_image(z_g), to generate images
 #######################################################

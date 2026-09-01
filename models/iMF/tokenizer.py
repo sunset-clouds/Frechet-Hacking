@@ -19,6 +19,14 @@ class iMFTokenizer(nn.Module):
             torch.tensor(registry.VAE_DEFAULTS["latent_std"]).view(1, 4, 1, 1),
         )
 
+        valid_modes = {
+            "encoder_only",
+            "decoder_only",
+            "encoder_decoder",
+            "from_scratch",
+        }
+        if training_mode not in valid_modes:
+            raise ValueError(f"Unsupported training_mode: {training_mode}")
         self.training_mode = training_mode
         self.vae = self._build_vae(ckpt_path)
         self.train_mode()
@@ -57,17 +65,43 @@ class iMFTokenizer(nn.Module):
 
     def train_mode(self):
         self.vae.train()
-        if self.training_mode == "decoder_only":
-            self.vae.encoder.eval()
+        if self.training_mode == "encoder_only":
+            self.vae.encoder.train()
+            self.vae.quant_conv.train()
+            self.vae.decoder.eval()
+            self.vae.post_quant_conv.eval()
 
-        if self.training_mode == "decoder_only":
-            for param in self.vae.encoder.parameters():
-                param.requires_grad = False
-            for param in self.vae.decoder.parameters():
-                param.requires_grad = True
-        else: ##encoder_decoder and from_scratch
-            for param in self.vae.parameters():
-                param.requires_grad = True
+            self.vae.encoder.requires_grad_(True)
+            self.vae.quant_conv.requires_grad_(True)
+            self.vae.decoder.requires_grad_(False)
+            self.vae.post_quant_conv.requires_grad_(False)
+
+        elif self.training_mode == "decoder_only":
+            self.vae.encoder.eval()
+            self.vae.quant_conv.eval()
+            self.vae.decoder.train()
+            self.vae.post_quant_conv.train()
+
+            self.vae.encoder.requires_grad_(False)
+            self.vae.quant_conv.requires_grad_(False)
+            self.vae.decoder.requires_grad_(True)
+            self.vae.post_quant_conv.requires_grad_(True)
+        elif self.training_mode == "encoder_decoder":
+            self.vae.encoder.train()
+            self.vae.quant_conv.train()
+            self.vae.decoder.train()
+            self.vae.post_quant_conv.train()
+
+            self.vae.requires_grad_(True)
+
+        elif self.training_mode == "from_scratch":
+            self.vae.train()
+            self.vae.requires_grad_(True)
+
+        else:
+            raise ValueError(
+                f"Unsupported training mode: {self.training_mode}"
+            )
 
     def eval_mode(self):
         self.vae.eval()
@@ -75,10 +109,25 @@ class iMFTokenizer(nn.Module):
             param.requires_grad = False
 
     def trainable_parameters(self):
-        if self.training_mode == "decoder_only":
-            return list(self.vae.decoder.parameters())
-        else:  ##encoder_decoder and from_scratch
-            return list(self.vae.encoder.parameters()) + list(self.vae.decoder.parameters())
+        if self.training_mode == "encoder_only":
+            return (
+                list(self.vae.encoder.parameters())
+                + list(self.vae.quant_conv.parameters())
+            )
+
+        elif self.training_mode == "decoder_only":
+            return (
+                list(self.vae.post_quant_conv.parameters())
+                + list(self.vae.decoder.parameters())
+            )
+
+        elif self.training_mode in {"encoder_decoder", "from_scratch"}:
+            return list(self.vae.parameters())
+
+        else:
+            raise ValueError(
+                f"Unsupported training mode: {self.training_mode}"
+            )
 
     @property
     def last_layer(self):

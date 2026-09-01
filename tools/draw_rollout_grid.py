@@ -14,7 +14,7 @@ from PIL import Image
 # cd /home/jiyichen/projects/aip-radu23/jiyichen/Grounded-Frechet-Loss
 # .venv/bin/python tools/draw_rollout_grid.py
 
-RANDOM_SEED = 2
+RANDOM_SEED = 21
 RESIDUAL_SCALE = 4.0
 
 RECONSTRUCTION_ROOT = Path(
@@ -29,7 +29,9 @@ DEFAULT_FD_DIR = (
     / f"ImageNet_iMF-sdvae_256_{CONFIG}_final"
 )
 EXTRACTOR_ROOT = RECONSTRUCTION_ROOT / "A3-Extractor-Ablation"
+EXTRACTOR_ROOT_GAN = RECONSTRUCTION_ROOT / "A4-Loss-Ablation"
 EXTRACTOR_COLUMNS = [
+    ("GAN", EXTRACTOR_ROOT_GAN / "ImageNet_iMF-sdvae_256_Inception-v3_final"),
     ("Inception-v3", DEFAULT_FD_DIR),
     ("CLIP", EXTRACTOR_ROOT / "ImageNet_iMF-sdvae_256_CLIP_final"),
     ("ConvNeXt-v2", EXTRACTOR_ROOT / "ImageNet_iMF-sdvae_256_ConvNeXt-v2_final"),
@@ -45,21 +47,17 @@ DEFAULT_VANILLA_DIR = (
 )
 
 DEFAULT_OUTPUT = RECONSTRUCTION_ROOT / "comparison_feature_extractors.png"
-DEFAULT_RESIDUAL_OUTPUT = (
-    RECONSTRUCTION_ROOT / f"residual_original_vanilla_fd_{CONFIG}.png"
-)
+DEFAULT_RESIDUAL_OUTPUT = RECONSTRUCTION_ROOT / "residual_feature_extractors.png"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".ppm",".bmp",".pgm",".tif",".tiff",".webp",}
 
 CLASSES = [
-    ("n01531178", "goldfinch"),  # class_index=11
-    ("n02134084", "ice bear"),  # class_index=296
-    ("n02109961", "Eskimo dog"),  # class_index=248
-    ("n02093991", "Irish terrier"),  # class_index=184
-    ("n01740131", "night snake"),  # class_index=60
-    ("n03032252", "cinema"),  # class_index=498
-    ("n02708093", "analog clock"),  # class_index=409
+    ("n04418357", "theater curtain"),  # class_index=854
+    ("n04456115", "torch"),  # class_index=862
+    ("n03590841", "jack-o'-lantern"),  # class_index=607
+    ("n04275548", "spider web"),  # class_index=815
+    ("n03530642", "honeycomb"),  # class_index=599
+    ("n02804610", "bassoon"),  # class_index=432
     ("n02206856", "bee"),  # class_index=309
-    ("n04023962", "punching bag"),  # class_index=747
     ("n07697313", "cheeseburger"),  # class_index=933
 ]
 
@@ -193,51 +191,41 @@ def draw_grid(rows, columns, output, dpi):
 
 def draw_residual_grid(
     rows,
-    original_dir,
-    vanilla_dir,
-    fd_dir,
+    columns,
     output,
     dpi,
     residual_scale=RESIDUAL_SCALE,
 ):
-    column_titles = [
-        "Original validation",
-        "Vanilla SD-VAE",
-        "SD-VAE + FD loss",
-        f"{residual_scale:g}x |Vanilla - Original|",
-        f"{residual_scale:g}x |FD - Original|",
+    column_titles = ["Original validation"] + [
+        f"{residual_scale:g}x |{title} - Original|"
+        for title, _ in columns[1:]
     ]
     fig, axes = plt.subplots(
         len(rows),
-        len(column_titles),
-        figsize=(3.2 * len(column_titles), 3.0 * len(rows)),
+        len(columns),
+        figsize=(3.2 * len(columns), 3.0 * len(rows)),
         squeeze=False,
     )
 
     for row, (filename, readable_name) in enumerate(rows):
-        original = load_rgb(original_dir / filename)
-        vanilla = load_rgb(vanilla_dir / filename)
-        fd = load_rgb(fd_dir / filename)
-        images = [original, vanilla, fd]
+        images = [load_rgb(directory / filename) for _, directory in columns]
         sizes = {image.size for image in images}
         if len(sizes) != 1:
             raise ValueError(
                 f"Image sizes do not match for {filename}: {sorted(sizes)}"
             )
 
-        original_array = np.asarray(original, dtype=np.float32)
-        vanilla_residual = np.clip(
-            residual_scale
-            * np.abs(np.asarray(vanilla, dtype=np.float32) - original_array),
-            0,
-            255,
-        ).astype(np.uint8)
-        fd_residual = np.clip(
-            residual_scale * np.abs(np.asarray(fd, dtype=np.float32) - original_array),
-            0,
-            255,
-        ).astype(np.uint8)
-        panels = [original, vanilla, fd, vanilla_residual, fd_residual]
+        original_array = np.asarray(images[0], dtype=np.float32)
+        residuals = [
+            np.clip(
+                residual_scale
+                * np.abs(np.asarray(image, dtype=np.float32) - original_array),
+                0,
+                255,
+            ).astype(np.uint8)
+            for image in images[1:]
+        ]
+        panels = [images[0], *residuals]
 
         for column, panel in enumerate(panels):
             axis = axes[row, column]
@@ -275,25 +263,20 @@ def main():
     columns = [
         ("Original validation", args.original_dir),
         ("Vanilla SD-VAE", args.vanilla_dir),
+        ("GAN", EXTRACTOR_ROOT_GAN / "ImageNet_iMF-sdvae_256_Inception-v3_final"),
         ("Inception-v3", args.fd_dir),
-        *EXTRACTOR_COLUMNS[1:],
+        *EXTRACTOR_COLUMNS[2:],
     ]
     directories = [directory for _, directory in columns]
     rows = select_rows(args.imagenet_val_dir, args.indices)
     validate_rows(rows, directories)
     draw_grid(rows, columns, args.output, args.dpi)
-    # draw_residual_grid(
-    #     rows,
-    #     args.original_dir,
-    #     args.vanilla_dir,
-    #     args.fd_dir,
-    #     args.residual_output,
-    #     args.dpi,
-    # )
+    draw_residual_grid(rows, columns, args.residual_output, args.dpi)
     print("Compared images:")
     for filename, readable_name in rows:
         print(f"  {readable_name}: {Path(filename).stem}")
     print(f"Saved grid: {args.output}")
+    print(f"Saved residual grid: {args.residual_output}")
 
 
 if __name__ == "__main__":

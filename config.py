@@ -49,7 +49,7 @@ def parse_arg():
     parser.add_argument('--dropout', help='dropout for the model', type=float, default=0.0)
     parser.add_argument('--seed', help='random seed', type=int, default=3407)
     parser.add_argument('--weight_decay', help='weight decay for optimizer', type=float, default=0.0001)
-    parser.add_argument('--training_mode', default='encoder_decoder', help='the training procedure of the tokenizer', choices=['decoder_only', 'encoder_decoder', 'from_scratch'])
+    parser.add_argument('--training_mode', default='encoder_decoder', help='the training procedure of the tokenizer', choices=['encoder_only', 'decoder_only', 'encoder_decoder', 'from_scratch'])
 
     ## Directory Configuration
     # NOTE: Need to put them into task-specific paths, not general paths, so specify them in .sh files. The default paths are just for testing.
@@ -68,6 +68,7 @@ def parse_arg():
     parser.add_argument('--dist-backend', default='nccl', type=str, help='distributed backend.')
     parser.add_argument('--fid_batch_size', default=64, type=int, help='OpenAI Inception evaluation batch size.')
     parser.add_argument('--eval_num_samples', default=50000, type=int, help='number of samples used for rFID/gFID.')
+    parser.add_argument("--sampling_protocol",default="indexed",choices=["indexed", "fd_loss"],help="the sampling protocol for generation.")
     args = parser.parse_args()
 
     args = resolve_model_paths(args)
