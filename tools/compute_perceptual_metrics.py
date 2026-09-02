@@ -136,13 +136,13 @@ def image_metrics(path: Path, expected_size: int) -> tuple[float, ...]:
 
     luma = 0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]
     rms_contrast = luma.std(ddof=0, dtype=np.float64)
-    mean_chroma = cielab_mean_chroma(rgb)
+    # mean_chroma = cielab_mean_chroma(rgb)
     colorfulness = hasler_susstrunk_colorfulness(rgb_u8)
 
     values = {
         "saturation": float(saturation),
         "rms_contrast": float(rms_contrast),
-        "cielab_mean_chroma": mean_chroma,
+        # "cielab_mean_chroma": mean_chroma,
         "hasler_susstrunk_colorfulness": colorfulness,
     }
     return tuple(values[metric] for metric in METRIC_NAMES)
@@ -291,11 +291,11 @@ def main() -> None:
             "saturation": "mean((max(R,G,B)-min(R,G,B))/max(R,G,B)); black pixels contribute 0",
             "luma": "Y = 0.2126 R + 0.7152 G + 0.0722 B",
             "rms_contrast": "sqrt(mean((Y-mean(Y))^2))",
-            "cielab": (
-                "IEC sRGB inverse transfer; sRGB-to-XYZ D65 matrix; "
-                "CIE 1976 L*a*b* with D65 white (0.95047, 1.0, 1.08883)"
-            ),
-            "cielab_mean_chroma": "mean(sqrt(a*^2+b*^2)); units: CIELAB chroma",
+            # "cielab": (
+            #     "IEC sRGB inverse transfer; sRGB-to-XYZ D65 matrix; "
+            #     "CIE 1976 L*a*b* with D65 white (0.95047, 1.0, 1.08883)"
+            # ),
+            # "cielab_mean_chroma": "mean(sqrt(a*^2+b*^2)); units: CIELAB chroma",
             "hasler_susstrunk_colorfulness": (
                 "hypot(std(R-G),std(0.5*(R+G)-B)) + "
                 "0.3*hypot(mean(R-G),mean(0.5*(R+G)-B)); "
