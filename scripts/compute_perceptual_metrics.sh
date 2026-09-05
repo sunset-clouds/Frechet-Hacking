@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=perceptual_metrics
 #SBATCH --cpus-per-task=24
-#SBATCH --mem=32G
-#SBATCH --time=00:19:59
-#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A3-Extractor-Ablation/perceptual_metrics_%x_%j.out
-#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A3-Extractor-Ablation/perceptual_metrics_%x_%j.err
+#SBATCH --mem=64G
+#SBATCH --time=02:59:59
+#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A2-Training-mode-Ablation/perceptual_metrics_%x_%j.out
+#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A2-Training-mode-Ablation/perceptual_metrics_%x_%j.err
 
 set -euo pipefail
 
 # Usage:
-#   sbatch run_perceptual_metrics_one_extractor.sh <extractor_name>
+#   sbatch scripts/compute_perceptual_metrics.sh <extractor_name>
 
 if [[ $# -ne 1 ]]; then
     echo "Usage: sbatch $0 <extractor_name>"
@@ -18,44 +18,18 @@ fi
 
 EXTRACTOR="$1"
 WORKERS="${SLURM_CPUS_PER_TASK:-24}"
+EXPECTED_IMAGES="${EXPECTED_IMAGES:-50000}"
 
 PROJECT="/home/jiyichen/projects/aip-radu23/jiyichen/Grounded-Frechet-Loss"
 PYTHON_SCRIPT="tools/compute_perceptual_metrics.py"
-
-ORIGINAL="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/ImageNet_val_center_crop_256"
-VANILLA="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/ImageNet_iMF-sdvae_256_sdvae_vanilla"
+SCRATCH_ROOT="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch"
+IMAGE_ROOT="$SCRATCH_ROOT/reconstruction/A2-Training-mode-Ablation"
+OUTPUT_ROOT="$SCRATCH_ROOT/saver/A2-Training-mode-Ablation/reconstruction/perceptual_metrics"
 
 case "${EXTRACTOR}" in
-    Inception-v3)
-        FD="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/A2-Training-mode-Ablation/ImageNet_iMF-sdvae_256_encoder_decoder_final"
-        OUTPUT="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A3-Extractor-Ablation/reconstruction/perceptual_metrics/Inception-v3"
-        ;;
-
-    CLIP)
-        FD="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/A3-Extractor-Ablation/ImageNet_iMF-sdvae_256_CLIP_final"
-        OUTPUT="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A3-Extractor-Ablation/reconstruction/perceptual_metrics/CLIP"
-        ;;
-
-
-    ConvNeXt-v2)
-        FD="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/A3-Extractor-Ablation/ImageNet_iMF-sdvae_256_ConvNeXt-v2_final"
-        OUTPUT="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A3-Extractor-Ablation/reconstruction/perceptual_metrics/ConvNeXt-v2"
-        ;;
-
-    DINOv2)
-        FD="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/A3-Extractor-Ablation/ImageNet_iMF-sdvae_256_DINOv2_final"
-        OUTPUT="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A3-Extractor-Ablation/reconstruction/perceptual_metrics/DINOv2"
-        ;;
-
-    MAE)
-        FD="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/A3-Extractor-Ablation/ImageNet_iMF-sdvae_256_MAE_final"
-        OUTPUT="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A3-Extractor-Ablation/reconstruction/perceptual_metrics/MAE"
-        ;;
-
-    SigLIP2)
-        FD="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reconstruction/A3-Extractor-Ablation/ImageNet_iMF-sdvae_256_SigLIP2_final"
-        OUTPUT="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A3-Extractor-Ablation/reconstruction/perceptual_metrics/SigLIP2"
-        ;;
+    Inception-v3|CLIP|DINOv2|MAE) ENCODER_DECODER_TAG="final" ;;
+    ConvNeXt-v2) ENCODER_DECODER_TAG="3" ;;
+    SigLIP2) ENCODER_DECODER_TAG="4" ;;
 
     *)
         echo "Unknown extractor: ${EXTRACTOR}"
@@ -63,6 +37,22 @@ case "${EXTRACTOR}" in
         exit 1
         ;;
 esac
+
+ENCODER_ONLY="$IMAGE_ROOT/ImageNet_iMF-sdvae_256_${EXTRACTOR}_final_encoder_only"
+ENCODER_DECODER="$IMAGE_ROOT/ImageNet_iMF-sdvae_256_${EXTRACTOR}_${ENCODER_DECODER_TAG}_encoder_decoder"
+OUTPUT="$OUTPUT_ROOT/$EXTRACTOR"
+
+for image_dir in "$ENCODER_ONLY" "$ENCODER_DECODER"; do
+    if [[ ! -d "$image_dir" ]]; then
+        echo "Image directory not found: $image_dir" >&2
+        exit 1
+    fi
+    image_count=$(find "$image_dir" -maxdepth 1 -type f -name '*.png' | wc -l)
+    if [[ "$image_count" -ne "$EXPECTED_IMAGES" ]]; then
+        echo "Expected $EXPECTED_IMAGES PNGs in $image_dir, found $image_count" >&2
+        exit 1
+    fi
+done
 
 cd "${PROJECT}"
 source .venv/bin/activate
@@ -72,16 +62,14 @@ echo "Job ID       : ${SLURM_JOB_ID:-N/A}"
 echo "Extractor    : ${EXTRACTOR}"
 echo "CPUs         : ${SLURM_CPUS_PER_TASK:-N/A}"
 echo "Workers      : ${WORKERS}"
-echo "Original     : ${ORIGINAL}"
-echo "Vanilla      : ${VANILLA}"
-echo "FD           : ${FD}"
+echo "Encoder only : ${ENCODER_ONLY}"
+echo "Encoder+dec. : ${ENCODER_DECODER}"
 echo "Output       : ${OUTPUT}"
 echo "============================================================"
 
 python "${PYTHON_SCRIPT}" \
-    --image-dir "original=${ORIGINAL}" \
-    --image-dir "vanilla=${VANILLA}" \
-    --image-dir "fd=${FD}" \
+    --image-dir "encoder_only=${ENCODER_ONLY}" \
+    --image-dir "encoder_decoder=${ENCODER_DECODER}" \
     --output-dir "${OUTPUT}" \
     --workers "${WORKERS}"
 

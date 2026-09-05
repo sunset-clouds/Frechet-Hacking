@@ -29,9 +29,14 @@ def parse_arg():
     ### Model Configuration
     parser.add_argument('--tokenizer_name', default='iMF-sdvae', help='tokenizer model name', choices=['iMF-sdvae', 'llamagen-vq16', 'llamagen-vq8', 'gigatok-vqss', 'titok-l32', 'titok-b64', 'var-vqvae', 'sdvae', 'vavae', 'repae-sdvae', 'rae-dinov2b', 'maetok-b128'])
     parser.add_argument('--generator_name', default='iMF-B-2', help='generative model name', choices=['iMF-B-2', 'iMF-M-2', 'iMF-L-2', 'iMF-XL-2'])
-    parser.add_argument('--extractor_name', default='Inception-v3', help='feature extractor name', choices=['Inception-v3', 'ConvNeXt-v2', 'DINOv2', 'MAE', 'SigLIP2', 'CLIP'])
+    parser.add_argument('--extractor_name', default='Inception-v3', help="feature space(s) the FD loss scores in; comma-separated for several, e.g. 'SigLIP2,MAE,Inception-v3'. With several spaces, each gets its own EMA queue and is divided by its own detached value before summation; a single space retains the raw FD objective. Choices: Inception-v3 ConvNeXt-v2 DINOv2 MAE SigLIP2 CLIP")
     parser.add_argument('--fd_loss_type', default='ema', help='FD-loss computation methods', choices=['ema', 'queue'])
     parser.add_argument("--use_cfg", action="store_true", default=True, help="whether to use classifier-free guidance during generation")
+    # multi-space FD loss configs
+    parser.add_argument('--fd_extractor_weights', type=float, nargs='+', default=None, help='one weight per space in --extractor_name order. Default is 1.0 each.')
+    parser.add_argument('--fd_norm_eps', type=float, default=0.01, help="multi-space floor in normalized = raw / (raw.detach() + eps). Keeps the term finite as the FD approaches zero.")
+    parser.add_argument('--fd_ema_beta', type=float, default=None, help='EMA decay for the generated-side moments; None uses the registry default. The forgetting window is 1/(1-beta) steps, so what transfers between setups is its ratio to the run length.')
+    parser.add_argument('--fd_queue_size', type=int, default=None, help='Samples accumulated to initialise the moments before training; None uses the registry default. Under fd_loss_type=ema this is a warmup count, not an allocated buffer.')
 
     ### Loss Configuration
     parser.add_argument('--rec_weight', type=float, default=0.0, help='The weight for the reconstruction loss. Setting it to 0.0 disables this loss.')

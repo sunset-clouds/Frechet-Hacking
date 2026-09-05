@@ -38,7 +38,11 @@ class TrainingLoss(nn.Module):
     def __init__(self, args):
         super(TrainingLoss, self).__init__()
         self.args = args
-        self.fd_loss = FrechetLoss(args.extractor_name, args.fd_loss_type, args.fid_stats_dir) if args.fd_weight > 0 else None
+        self.fd_loss = FrechetLoss(args.extractor_name, args.fd_loss_type, args.fid_stats_dir,
+                                weights=getattr(args, "fd_extractor_weights", None),
+                                norm_eps=getattr(args, "fd_norm_eps", 0.01),
+                                ema_beta=getattr(args, "fd_ema_beta", None),
+                                queue_size=getattr(args, "fd_queue_size", None)) if args.fd_weight > 0 else None
         self.perceptual_loss = PerceptualLoss(model_name="lpips-convnext_s-1.0-0.1").eval() if args.perceptual_weight > 0 else None
         self.discriminator = DinoDiscriminator() if args.disc_weight > 0 else None
         self.lecam_ema = LeCAM_EMA() if args.disc_weight > 0 else None
@@ -57,26 +61,47 @@ class TrainingLoss(nn.Module):
         d_weight = torch.clamp(d_weight, 0.0, 1e4).detach()
         return d_weight.detach()
 
-    def forward(self, inputs, reconstructions, optimizer_idx, cur_epoch, last_layer=None):
+    def forward(self, inputs, reconstructions, optimizer_idx, cur_epoch, last_layer=None,
+                generated=None):
+        """``generated`` is the decode of generation-time latents, ``reconstructions`` the decode of
+        encoder latents. The paired losses (rec, perceptual) score reconstructions against
+        ``inputs``; the FD loss scores the generated batch, because that is the distribution the
+        decoder is being adapted to. Passing ``generated=None`` puts the FD term back on the
+        reconstructions.
+
+        ``reconstructions`` may be None when no term needs it, which is the FD-only case: the
+        caller then skips the reconstruction forward entirely."""
         disc_active = self.has_discriminator and cur_epoch >= self.args.disc_start_epoch
+        if reconstructions is None:
+            if self.args.rec_weight != 0 or self.perceptual_loss is not None or disc_active:
+                raise ValueError(
+                    "reconstructions=None requires rec_weight=0, perceptual_weight=0 and no "
+                    "discriminator; got rec_weight="
+                    f"{self.args.rec_weight}, perceptual={self.perceptual_loss is not None}, "
+                    f"disc_active={disc_active}"
+                )
+            if generated is None:
+                raise ValueError("reconstructions and generated cannot both be None")
+        ref = reconstructions if reconstructions is not None else generated
 
         # decoder update
         if optimizer_idx == 0:
             if self.args.rec_weight !=0:
                 rec_loss = F.mse_loss(inputs.contiguous(), reconstructions.contiguous())
             else:
-                rec_loss = torch.tensor(0.0, device=reconstructions.device)
-            
+                rec_loss = torch.tensor(0.0, device=ref.device)
+
             if self.perceptual_loss is not None:
                 p_loss = self.perceptual_loss(inputs.contiguous(), reconstructions.contiguous())
                 p_loss = torch.mean(p_loss)
             else:
-                p_loss = torch.tensor(0.0, device=reconstructions.device)
+                p_loss = torch.tensor(0.0, device=ref.device)
 
             if self.fd_loss is not None:
-                fd_loss = self.fd_loss(reconstructions.contiguous())
+                fd_source = reconstructions if generated is None else generated
+                fd_loss = self.fd_loss(fd_source.contiguous())
             else:
-                fd_loss = torch.tensor(0.0, device=reconstructions.device)
+                fd_loss = torch.tensor(0.0, device=ref.device)
 
             gen_loss = rec_loss * 0.0
             if self.args.rec_weight != 0:
@@ -88,6 +113,8 @@ class TrainingLoss(nn.Module):
 
             if not disc_active: ## not use the GAN
                 loss_pack = Pack(gen_loss=gen_loss, rec_loss=rec_loss, lpips_loss=p_loss, fd_loss=fd_loss)
+                if self.fd_loss is not None:
+                    loss_pack.add(self.fd_loss.raw_log())
                 return gen_loss, loss_pack
             else: ## use GAN
                 reconstructions_aug = DiffAugment(reconstructions.contiguous(), policy='color,translation,cutout_0.2', prob=0.5)
@@ -104,6 +131,8 @@ class TrainingLoss(nn.Module):
                 gen_loss = gen_loss + disc_adaptive_weight * disc_weight * g_loss 
         
                 loss_pack = Pack(gen_loss=gen_loss, rec_loss=rec_loss, lpips_loss=p_loss, fd_loss=fd_loss, g_loss=g_loss, disc_weight=disc_weight, disc_adaptive_weight=disc_adaptive_weight)
+                if self.fd_loss is not None:
+                    loss_pack.add(self.fd_loss.raw_log())
                 return gen_loss, loss_pack
 
         # discriminator update
@@ -133,4 +162,3 @@ class TrainingLoss(nn.Module):
                 loss_pack = Pack(d_loss=d_loss, logits_real=logits_real, logits_fake=logits_fake)
                 return d_loss, loss_pack
 
-   

@@ -75,7 +75,7 @@ def main_worker(args):
     if loss_module.perceptual_loss is not None:
         loss_module.perceptual_loss.eval()
     if loss_module.fd_loss is not None:
-        loss_module.fd_loss.extractor.eval()
+        loss_module.fd_loss.eval_extractors()
 
     reconstruction_results_eval = {'epoch': [], 'rec_loss': [], 'psnr': [], 'ssim': [], 'lpips': [], 'rFID':[], 'rIS':[], 'rFD_convnext':[], 'rFD_dino':[], 'rFD_mae':[], 'rFD_siglip':[], 'rFD_clip':[]}
     generation_results_eval = {'epoch': [], 'gFID':[], 'gIS':[], 'gFD_convnext':[], 'gFD_dino':[], 'gFD_mae':[], 'gFD_siglip':[], 'gFD_clip':[]}

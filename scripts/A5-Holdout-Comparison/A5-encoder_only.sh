@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=A4_GAN_loss
+#SBATCH --job-name=A5_encoder_only_SIM
 #SBATCH --account=aip-radu23
 #SBATCH --partition=gpubase_h100_b3,gpubase_h100_b4,gpubase_h100_b5
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
-#SBATCH --time=23:59:59
+#SBATCH --time=23:49:59
 #SBATCH --gres=gpu:h100:2
-#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A4-Loss-Ablation/A4_GAN_loss_%j.out
-#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A4-Loss-Ablation/A4_GAN_loss_%j.err
+#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A4-Holdout-Feature-Extractors/A5_encoder_only_SIM_%j.out
+#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A4-Holdout-Feature-Extractors/A5_encoder_only_SIM_%j.err
 
 set -euo pipefail
 
@@ -22,31 +22,32 @@ source "$VENV/bin/activate"
 export PYTHONUNBUFFERED=1
 export NCCL_DEBUG=WARN
 
-EXTRACTOR_NAME="SigLIP2"
 
-TRAINING_MODE="decoder_only"
+TRAINING_MODE="encoder_only"
+EXTRACTOR_NAME="SigLIP2,MAE,Inception-v3"
 GENERATOR_NAME="iMF-B-2"
+
 
 echo "Job: $SLURM_JOB_ID"
 echo "training_mode: $TRAINING_MODE"
 echo "Python: $(which python)"
 
 torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
-    --fd_weight "0.0" \
     --fd_loss_type "ema" \
     --lr 1e-6 \
     --global_batch_size 64 \
     --tokenizer_name "iMF-sdvae" \
     --generator_name "$GENERATOR_NAME" \
     --extractor_name "$EXTRACTOR_NAME" \
+    --fd_weight 1.0 \
     --rec_weight 1.0 \
     --perceptual_weight 1.0 \
-    --disc_weight 1.0 \
+    --disc_weight 0.0 \
     --lecam_loss_weight 0.0 \
     --disc_cr_loss_weight 0.0 \
     --epochs 5 \
     --training_mode "$TRAINING_MODE" \
-    --checkpoint_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint/A4-Loss-Ablation" \
-    --results_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results/A4-Loss-Ablation" \
-    --saver_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A4-Loss-Ablation" \
+    --checkpoint_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint/A5-Holdout-Comparison" \
+    --results_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results/A5-Holdout-Comparison" \
+    --saver_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A5-Holdout-Comparison" \
     --generator_ckpt_path "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/assets/imf/official-pytorch/$GENERATOR_NAME.pt"
