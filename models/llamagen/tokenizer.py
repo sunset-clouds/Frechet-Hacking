@@ -26,7 +26,7 @@ class VQModel(nn.Module):
 class LlamaGenTokenizer(DecoderAdapter):
     """LlamaGen VQ-16 / VQ-8: a 2D grid of tokens."""
 
-    DECODER_MODULES = ("post_quant_conv", "decoder")
+    DECODER_MODULES = ("quantize", "post_quant_conv", "decoder")
 
     def __init__(self, tokenizer_name, ckpt_path="", training_mode="decoder_only", resolution=None):
         super(LlamaGenTokenizer, self).__init__(training_mode)

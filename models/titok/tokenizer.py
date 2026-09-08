@@ -8,7 +8,7 @@ class TiTokTokenizer(DecoderAdapter):
     """TiTok L-32 / B-64: 32 or 64 1D tokens. Upstream works in [0, 1]; converted here. With
     finetune_decoder (both released configs) upstream keeps the encoder under no_grad."""
 
-    DECODER_MODULES = ("decoder", "pixel_quantize", "pixel_decoder")
+    DECODER_MODULES = ("quantize", "decoder", "pixel_quantize", "pixel_decoder")
 
     def __init__(self, tokenizer_name, ckpt_path="", training_mode="decoder_only", resolution=None):
         super(TiTokTokenizer, self).__init__(training_mode)

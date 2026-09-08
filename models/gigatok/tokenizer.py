@@ -7,7 +7,7 @@ from models.gigatok.arch import VQVitModelPlus, VQVitModelPlusArgs
 class GigaTokTokenizer(DecoderAdapter):
     """GigaTok VQ_SS256: 256 1D tokens; decoder = s1to2decoder (1D -> 2D) + pixel decoder."""
 
-    DECODER_MODULES = ("post_quant_conv", "s1to2decoder", "decoder")
+    DECODER_MODULES = ("quantize", "post_quant_conv", "s1to2decoder", "decoder")
     EXCLUDE = ("distill_mlp",)   # DINOv2 distillation head
 
     def __init__(self, tokenizer_name, ckpt_path="", training_mode="decoder_only", resolution=None):

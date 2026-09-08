@@ -9,7 +9,7 @@ from models.var.arch import VQVAE
 class VARTokenizer(DecoderAdapter):
     """VAR's multi-scale VQVAE: (B, 680) long, the ten scale maps in scale order."""
 
-    DECODER_MODULES = ("post_quant_conv", "decoder")
+    DECODER_MODULES = ("quantize", "post_quant_conv", "decoder")
 
     def __init__(self, tokenizer_name, ckpt_path="", training_mode="decoder_only", resolution=None):
         super(VARTokenizer, self).__init__(training_mode)
