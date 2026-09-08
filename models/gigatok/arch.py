@@ -2722,7 +2722,7 @@ class LFQ(nn.Module):
 
         # use straight-through gradients (optionally with custom activation fn) if training
 
-        quantized = z + (quantized - z).detach() #transfer to quantized
+        quantized = quantized + (z - z.detach())  # straight-through to z; the codebook entry keeps its gradient
 
         # merge back codebook dim
 
@@ -3837,6 +3837,7 @@ class VectorQuantizer(nn.Module):
             min_encoding_indices = torch.argmin(d, dim=1)   # (b*h*w)
 
         z_q = embedding[min_encoding_indices].view(z.shape)
+        e_q = z_q   # codebook entries, kept for the straight-through term below
 
         perplexity = None
         min_encodings = None
@@ -3874,9 +3875,10 @@ class VectorQuantizer(nn.Module):
             z_q = pre_norm_q * (
                     torch.norm(z_q, dim=1, keepdim=True) / (torch.norm(z, dim=1, keepdim=True) + 1e-6)).detach()
             z_q = rearrange(z_q, '(b h w) c -> b h w c', b=b, h=h, w=w)
+            z_q = z_q + (e_q - e_q.detach())  # rotation trick: value unchanged, the codebook entry keeps its gradient
         else:
             # preserve gradients
-            z_q = z + (z_q - z).detach()
+            z_q = z_q + (z - z.detach())  # straight-through to z; the codebook entry keeps its gradient
 
         if random_replace and self.training:
             # randomly replace the quantized vectors with the continuous input
@@ -4221,6 +4223,7 @@ class VectorQuantizerWithPM(nn.Module):
             min_encoding_indices = torch.argmin(d, dim=1)
 
         z_q = embedding[min_encoding_indices].view(z.shape)
+        e_q = z_q   # codebook entries, kept for the straight-through term below
 
         perplexity = None
         min_encodings = None
@@ -4258,9 +4261,10 @@ class VectorQuantizerWithPM(nn.Module):
             z_q = pre_norm_q * (
                     torch.norm(z_q, dim=1, keepdim=True) / (torch.norm(z, dim=1, keepdim=True) + 1e-6)).detach()
             z_q = rearrange(z_q, '(b h w) c -> b h w c', b=b, h=h, w=w)
+            z_q = z_q + (e_q - e_q.detach())  # rotation trick: value unchanged, the codebook entry keeps its gradient
         else:
             # preserve gradients
-            z_q = z + (z_q - z).detach()
+            z_q = z_q + (z - z.detach())  # straight-through to z; the codebook entry keeps its gradient
         
         if self.prior_model is not None and self.training:
             # ar prior training must be put after straight-through estimator, so that the gradients can be backpropagated

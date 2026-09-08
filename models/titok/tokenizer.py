@@ -40,8 +40,15 @@ class TiTokTokenizer(DecoderAdapter):
         return (decoded * 2 - 1).clamp(-1, 1)
 
     def encode_decode(self, x):
-        z_q, _ = self.model.encode((x + 1) / 2)
-        return (self.model.decode(z_q) * 2 - 1).clamp(-1, 1)
+        """Round trip with gradient into the encoder; TiTok.encode runs under no_grad when
+        finetune_decoder is set, so the encoder and quantiser are called directly."""
+        model = self.model
+        if self.training_mode == "decoder_only":
+            z_q, _ = model.encode((x + 1) / 2)
+        else:
+            z = model.encoder(pixel_values=(x + 1) / 2, latent_tokens=model.latent_tokens)
+            z_q, _ = model.quantize(z)
+        return (model.decode(z_q) * 2 - 1).clamp(-1, 1)
 
 
 TOKENIZER = TiTokTokenizer

@@ -193,7 +193,7 @@ class VectorQuantizer(nn.Module):
             - 2 * torch.einsum("bd,nd->bn", z_flat, embedding)
         indices = torch.argmin(d, dim=1)
         z_q = embedding[indices].view(z.shape)
-        z_q = z + (z_q - z).detach()   # straight-through, as upstream: the encoder sees the gradient
+        z_q = z_q + (z - z.detach())   # straight-through to the encoder; the codebook entry keeps its gradient
         z_q = torch.einsum("b h w c -> b c h w", z_q)
         return z_q, indices
 

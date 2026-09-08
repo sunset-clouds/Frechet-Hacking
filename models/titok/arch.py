@@ -886,7 +886,7 @@ class VectorQuantizer(torch.nn.Module):
         loss = commitment_loss + codebook_loss
 
         # preserve gradients
-        z_quantized = z + (z_quantized - z).detach()
+        z_quantized = z_quantized + (z - z.detach())  # straight-through to z; the codebook entry keeps its gradient
 
         # reshape back to match original input shape
         z_quantized = rearrange(z_quantized, 'b h w c -> b c h w').contiguous()
@@ -1251,7 +1251,7 @@ class Pixel_Quantizer(nn.Module):
                 (z_q - hidden_states.detach()) ** 2
             )
             # preserve gradients
-            z_q = hidden_states + (z_q - hidden_states).detach()
+            z_q = z_q + (hidden_states - hidden_states.detach())  # straight-through; the codebook entry keeps its gradient
 
         # reshape back to match original input shape
         z_q = z_q.permute(0, 3, 1, 2).contiguous()

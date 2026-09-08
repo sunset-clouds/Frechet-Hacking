@@ -336,7 +336,7 @@ class VectorQuantizer2(nn.Module):
                 mean_vq_loss += F.mse_loss(f_hat.data, f_BChw).mul_(self.beta) + F.mse_loss(f_hat, f_no_grad)
             
             mean_vq_loss *= 1. / SN
-            f_hat = (f_hat.data - f_no_grad).add_(f_BChw)
+            f_hat = f_hat + (f_BChw - f_no_grad)  # straight-through to f; codebook and phi keep their gradient
         
         # upstream assumes DDP; single-process training has no group to ask
         world_size = tdist.get_world_size() if tdist.is_initialized() else 1
