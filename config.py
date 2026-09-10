@@ -27,9 +27,9 @@ def parse_arg():
     parser.add_argument('--channels', default=3, type=int, metavar='N', help='the channels of images')
     
     ### Model Configuration
-    parser.add_argument('--tokenizer_name', default='iMF-sdvae', help='tokenizer model name', choices=['iMF-sdvae', 'llamagen-vq16', 'llamagen-vq8', 'gigatok-vqss', 'titok-l32', 'titok-b64', 'var-vqvae', 'sdvae', 'vavae', 'repae-sdvae', 'rae-dinov2b', 'maetok-b128'])
+    parser.add_argument('--tokenizer_name', default='iMF-sdvae', help='tokenizer model name', choices=['iMF-sdvae', 'llamagen-vq16', 'gigatok-vqss', 'titok-l32', 'titok-b64', 'var-vqvae', 'vavae', 'repae-sdvae', 'rae-dinov2b', 'maetok-b128'])
     parser.add_argument('--generator_name', default='iMF-B-2', help='generative model name', choices=['iMF-B-2', 'iMF-M-2', 'iMF-L-2', 'iMF-XL-2'])
-    parser.add_argument('--extractor_name', default='Inception-v3', help="feature space(s) the FD loss scores in; comma-separated for several, e.g. 'SigLIP2,MAE,Inception-v3'. With several spaces, each gets its own EMA queue and is divided by its own detached value before summation; a single space retains the raw FD objective. Choices: Inception-v3 ConvNeXt-v2 DINOv2 MAE SigLIP2 CLIP")
+    parser.add_argument('--extractor_name', default='Inception-v3', help="feature space(s) the FD loss scores in; comma-separated for several, e.g. 'SigLIP2,MAE,Inception-v3'. With several spaces, each gets its own EMA queue and is divided by its own detached value before summation; a single space also gets normalized. Choices: Inception-v3 ConvNeXt-v2 DINOv2 MAE SigLIP2 CLIP")
     parser.add_argument('--fd_loss_type', default='ema', help='FD-loss computation methods', choices=['ema', 'queue'])
     parser.add_argument("--use_cfg", action="store_true", default=True, help="whether to use classifier-free guidance during generation")
     # multi-space FD loss configs
@@ -64,7 +64,7 @@ def parse_arg():
     parser.add_argument('--yaml_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/yaml", type=str, help='the directory of yaml file.')
     parser.add_argument('--fid_stats_dir', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reference_stats", type=str, help='the directory of fid_stats.')
     parser.add_argument('--generation_dtype', default='fp32', choices=['fp32', 'bf16'], help='autocast dtype for generation; released FD-Loss evaluation uses bf16.')
-    parser.add_argument('--tokenizer_ckpt_path', default="/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/assets/sd-vae-ft-mse", type=str, help='the directory of pretrained tokenizer model checkpoint path.')
+    parser.add_argument('--tokenizer_ckpt_path', default="", type=str, help='the directory of pretrained tokenizer model checkpoint path.')
     parser.add_argument('--generator_ckpt_path', default="", type=str, help='the directory of pretrained generator model checkpoint path.')
     parser.add_argument('--nnodes', default=-1, type=int, help='node rank for distributed training.')
     parser.add_argument('--node_rank', default=-1, type=int, help='node rank for distributed training.')
@@ -77,7 +77,7 @@ def parse_arg():
     args = parser.parse_args()
 
     args = resolve_model_paths(args)
-    
+
     args.world_size = int(os.environ.get("WORLD_SIZE", 1))
     args.batch_size = round(args.global_batch_size/args.world_size)
     args.workers = min(max(0, args.workers), args.batch_size)

@@ -8,8 +8,8 @@
 #SBATCH --mem=128G
 #SBATCH --time=23:49:59
 #SBATCH --gres=gpu:h100:2
-#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A4-Holdout-Feature-Extractors/A5_encoder_only_SIM_%j.out
-#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A4-Holdout-Feature-Extractors/A5_encoder_only_SIM_%j.err
+#SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A5-Holdout-Comparison/A5_encoder_only_SIM_%j.out
+#SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A5-Holdout-Comparison/A5_encoder_only_SIM_%j.err
 
 set -euo pipefail
 
@@ -35,7 +35,7 @@ echo "Python: $(which python)"
 torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
     --fd_loss_type "ema" \
     --lr 1e-6 \
-    --global_batch_size 64 \
+    --global_batch_size 32 \
     --tokenizer_name "iMF-sdvae" \
     --generator_name "$GENERATOR_NAME" \
     --extractor_name "$EXTRACTOR_NAME" \

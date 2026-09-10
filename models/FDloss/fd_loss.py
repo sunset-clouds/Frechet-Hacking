@@ -80,7 +80,7 @@ class FrechetLoss(nn.Module):
 
     For multiple spaces, the value of each term is then about 1, and its gradient is
     grad(raw)/raw -- the gradient of log(raw). That is scale-free, so spaces combine on equal
-    footing. A single-space loss skips this normalization and remains the raw FD objective.
+    footing. A single-space also normalizes.
     """
 
     def __init__(self, extractor_names, fd_loss_type, fid_stats_dir, ema_beta=None,
@@ -129,7 +129,6 @@ class FrechetLoss(nn.Module):
         # diff_all_gather keeps only the local rank's features in the graph and DDP averages the
         # ranks afterwards, so the world_size factor restores the gradient of the global FD.
         world_size = dist.get_world_size() if dist.is_available() and dist.is_initialized() else 1
-        normalize = len(self.spaces) > 1
         total = None
         self.last_raw = {}
         for space in self.spaces:
@@ -137,7 +136,7 @@ class FrechetLoss(nn.Module):
             with torch.autocast(device_type=embeds.device.type, enabled=False):
                 all_feats = diff_all_gather(embeds)
                 raw = space.raw_fd(all_feats, self.online_accumulate, self.fd_loss_type)
-                value = raw / (raw.detach() + self.norm_eps) if normalize else raw
+                value = raw / (raw.detach() + self.norm_eps)
                 term = space.weight * value
                 total = term if total is None else total + term
                 space.queue.enqueue(all_feats.detach())

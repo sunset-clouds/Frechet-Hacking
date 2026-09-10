@@ -49,7 +49,7 @@ MODELS = {
 def _entry(kind, name):
     if kind not in MODELS or name not in MODELS[kind]:
         raise ValueError(f"Unknown rae {kind}: {name}. "
-                         f"Known: {', '.join(MODELS.get(kind, {}))}")
+                        f"Known: {', '.join(MODELS.get(kind, {}))}")
     return MODELS[kind][name]
 
 

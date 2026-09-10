@@ -48,6 +48,12 @@ def main_worker(args):
     # ============================================================
     model_para = model.trainable_parameters()
     disc_para = list(loss_fn.discriminator.parameters()) if loss_fn.has_discriminator else []
+
+    # print all trainable parameter names for debugging
+    trainable_ids = {id(param) for param in model_para}
+    for name, param in model.named_parameters():
+        if id(param) in trainable_ids:
+            print(name)
     
     optimizer = torch.optim.AdamW(model_para, lr=args.lr, betas=(0.9, 0.95), weight_decay=args.weight_decay)
     optimizer_disc = torch.optim.AdamW(disc_para, lr=args.lr, betas=(0.9, 0.95), weight_decay=args.weight_decay) if disc_para else None
