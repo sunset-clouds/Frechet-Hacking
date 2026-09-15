@@ -22,7 +22,7 @@ def parse_arg():
     parser.add_argument('--dataset_dir', default="/datasets/", type=str, help='the directory of dataset') 
     parser.add_argument('--dataset_name', default='ImageNet', help='the name of dataset', choices=['ImageNet'])
     parser.add_argument('--global_batch_size', type=int, default=64, help="the size of batch samples")
-    parser.add_argument('--workers', default=8, type=int, metavar='N', help='number of data loader workers')
+    parser.add_argument('--workers', default=4, type=int, metavar='N', help='number of data loader workers')
     parser.add_argument('--resolution', type=int, choices=[256], default=256, help='resolution of train and test dataset')
     parser.add_argument('--channels', default=3, type=int, metavar='N', help='the channels of images')
     

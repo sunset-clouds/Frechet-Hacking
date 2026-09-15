@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=B1.2-VAVAE-Multi-SIM-FDonly
 #SBATCH --account=aip-radu23
-#SBATCH --partition=gpubase_h100_b3,gpubase_h100_b4,gpubase_h100_b5
+#SBATCH --partition=gpubase_h100_b4,gpubase_h100_b5
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
+#SBATCH --cpus-per-task=8
 #SBATCH --mem=128G
-#SBATCH --time=29:49:59
+#SBATCH --time=2-00:00:00
 #SBATCH --gres=gpu:h100:2
 #SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/B1.2-VAVAE-16-Multi/B1.2-VAVAE-16-Multi-SIM-FDonly_%j.out
 #SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/B1.2-VAVAE-16-Multi/B1.2-VAVAE-16-Multi-SIM-FDonly_%j.err

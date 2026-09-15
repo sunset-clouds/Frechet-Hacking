@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=B2.2-RAE-DINOv2b-Multi-SIM-FD+Rec+LPIPS
 #SBATCH --account=aip-radu23
-#SBATCH --partition=gpubase_h100_b3,gpubase_h100_b4,gpubase_h100_b5
+#SBATCH --partition=gpubase_h100_b4,gpubase_h100_b5
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
+#SBATCH --cpus-per-task=8
 #SBATCH --mem=128G
-#SBATCH --time=29:49:59
+#SBATCH --time=2-00:00:00
 #SBATCH --gres=gpu:h100:2
 #SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/B2.2-RAE-DINOv2b-Multi/B2.2-RAE-DINOv2b-Multi-SIM-FD+Rec+LPIPS_%j.out
 #SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/B2.2-RAE-DINOv2b-Multi/B2.2-RAE-DINOv2b-Multi-SIM-FD+Rec+LPIPS_%j.err
@@ -65,6 +65,6 @@ torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
     --training_mode "encoder_decoder" \
     --checkpoint_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint/B2.2-RAE-DINOv2b-Multi" \
     --results_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results/B2.2-RAE-DINOv2b-Multi" \
-    --saver_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/B2.2-RAE-DINOv2b-Multi-SIM-FD-Rec-LPIPS" \
+    --saver_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/B2.2-RAE-DINOv2b-Multi" \
     --generator_ckpt_path "$GENERATOR_CKPT" \
     --tokenizer_ckpt_path "$TOKENIZER_CKPT"

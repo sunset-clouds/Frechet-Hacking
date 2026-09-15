@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=A5_encoder_decoder_SIM
 #SBATCH --account=aip-radu23
-#SBATCH --partition=gpubase_h100_b3,gpubase_h100_b4,gpubase_h100_b5
+#SBATCH --partition=gpubase_h100_b4,gpubase_h100_b5
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
+#SBATCH --cpus-per-task=8
 #SBATCH --mem=128G
-#SBATCH --time=29:49:59
+#SBATCH --time=2-00:00:00
 #SBATCH --gres=gpu:h100:2
 #SBATCH --output=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A5-Holdout-Comparison/A5_encoder_decoder_SIM_%j.out
 #SBATCH --error=/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/logs/A5-Holdout-Comparison/A5_encoder_decoder_SIM_%j.err
@@ -50,4 +50,5 @@ torchrun --standalone --nnodes=1 --nproc_per_node=gpu main.py \
     --checkpoint_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/checkpoint/A5-Holdout-Comparison" \
     --results_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/results/A5-Holdout-Comparison" \
     --saver_dir "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/saver/A5-Holdout-Comparison" \
-    --generator_ckpt_path "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/assets/imf/official-pytorch/$GENERATOR_NAME.pt"
+    --generator_ckpt_path "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/assets/imf/official-pytorch/$GENERATOR_NAME.pt" \
+    --tokenizer_ckpt_path "/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/assets/sd-vae-ft-mse"
