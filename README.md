@@ -149,6 +149,26 @@ For Multi-FD experiments, Inception-v3, MAE, and SigLIP2 define the training obj
 
 Evaluation runs after each epoch by default; `--eval_epochs` controls its frequency. Metric tables are written to `--results_dir`, and checkpoints are saved to `--checkpoint_dir`. The implementation is in [eval_epoch.py](https://github.com/sunset-clouds/Frechet-Hacking/blob/main/eval_epoch.py).
 
+Evaluate an adapted SD-VAE checkpoint:
+
+```bash
+torchrun --standalone --nproc_per_node=1 eval_reconstruction.py \
+  --dataset_dir data/imagenet \
+  --tokenizer_name iMF-sdvae \
+  --tokenizer_ckpt_path checkpoints/sd-vae-ft-mse \
+  --training_mode encoder_decoder \
+  --eval_checkpoint /path/to/adapted-tokenizer.pth.tar \
+  --eval_name adapted \
+  --eval_num_samples 50000 --global_batch_size 4 \
+  --fid_stats_dir reference_stats \
+  --checkpoint_dir outputs/evaluation/checkpoints \
+  --results_dir outputs/evaluation/results \
+  --saver_dir outputs/evaluation/images \
+  --yaml_dir outputs/evaluation/configs
+```
+
+This writes reconstruction PNGs and `metrics.json` beneath `outputs/evaluation/images/reconstruction/ImageNet_iMF-sdvae_256_adapted/`. Omit `--eval_checkpoint` to evaluate pretrained weights. Use a distinct evaluation name or an empty output directory for each image set.
+
 ## Training
 
 Train a tokenizer on ImageNet reconstructions using a single-space or multi-space Fréchet objective. The following example jointly adapts the SD-VAE encoder and decoder with Multi-FD and no paired supervision:
@@ -177,7 +197,7 @@ The feature extractors remain frozen while gradients propagate through them to t
 
 For single-space optimization, pass one name to `--extractor_name`. Enable paired supervision with positive `--rec_weight` and `--perceptual_weight`. In the current implementation, these activate pixelwise mean squared error and a perceptual objective combining LPIPS with ConvNeXt-S features.
 
-For multiple GPUs, increase `--nproc_per_node`; `--global_batch_size` denotes the total batch size and must be divisible by the number of processes. The example follows the repository’s [SD-VAE Multi-FD configuration](https://github.com/sunset-clouds/Frechet-Hacking/blob/main/scripts/A4-Holdout-Feature-Extractors/A4-encoder_decoder.sh). Run `python main.py --help` for additional options.
+For multiple GPUs, increase `--nproc_per_node`; `--global_batch_size` denotes the total batch size and must be divisible by the number of processes. With the current validation sampler, also choose a process count that divides the validation-set size (50,000 for full ImageNet validation); otherwise it pads the dataset with duplicate samples and biases the reported metrics. The example follows the repository’s [SD-VAE Multi-FD configuration](https://github.com/sunset-clouds/Frechet-Hacking/blob/main/scripts/A4-Holdout-Feature-Extractors/A4-encoder_decoder.sh). Run `python main.py --help` for additional options.
 
 ## Citation
 

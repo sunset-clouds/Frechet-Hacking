@@ -55,15 +55,16 @@ def eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set, f
             batch_rec_loss = (x - x_rec).square().flatten(1).mean(1).sum()
             batch_total = torch.tensor(batch_size, device=device, dtype=torch.float32)
 
-        if dist.is_available() and dist.is_initialized():
-            for value in [batch_lpips, batch_psnr, batch_ssim, batch_rec_loss, batch_total]:
-                dist.all_reduce(value, op=dist.ReduceOp.SUM)
-
         lpips += batch_lpips.item()
         psnr += batch_psnr.item()
         ssim += batch_ssim.item()
         rec_loss += batch_rec_loss.item()
         total_num += batch_total.item()
+
+    totals = torch.tensor([psnr, ssim, lpips, rec_loss, total_num], dtype=torch.float64, device=device)
+    if dist.is_available() and dist.is_initialized():
+        dist.all_reduce(totals, op=dist.ReduceOp.SUM)
+    psnr, ssim, lpips, rec_loss, total_num = totals.tolist()
 
     inception_results = inception_metric.finalize()
     rFID = inception_results["fd"]
@@ -76,7 +77,7 @@ def eval_reconstruction_performance(model, epoch, val_dataloader, len_val_set, f
     rFD_clip = clip_metric.finalize()["fd"]
 
     module.train_mode()
-    denom = max(float(len_val_set), 1.0)
+    denom = max(total_num, 1.0)
     return Pack(
         psnr=psnr / denom,
         ssim=ssim / denom,

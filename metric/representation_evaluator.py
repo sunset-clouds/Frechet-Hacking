@@ -146,7 +146,7 @@ def _gather_logits(local_logits, device, rank, world_size):
 
 
 def _stats_path(extractor, stats_root):
-    configured = Path(extractor.config.stats_path)
+    configured = Path(extractor.config.gen_stats_path)
     return Path(stats_root) / configured.name
 
 
@@ -179,7 +179,7 @@ def evaluate_representations(
     for _, extractor_name in REPRESENTATION_EXTRACTORS:
         from models.FDloss.registry import get_extractor_config
 
-        required_stats.append(stats_root / Path(get_extractor_config(extractor_name).stats_path).name)
+        required_stats.append(stats_root / Path(get_extractor_config(extractor_name).gen_stats_path).name)
     missing_stats = [str(path) for path in required_stats if not path.is_file()]
     if missing_stats:
         raise FileNotFoundError("Missing representation reference statistics:\n" + "\n".join(missing_stats))
@@ -203,17 +203,17 @@ def evaluate_representations(
         if rank == 0:
             print(f"Loading {extractor_name} and evaluating {len(dataset)} images...", flush=True)
         extractor = FeatureExtractor(extractor_name).to(device).eval()
-        feature_sum = torch.zeros(extractor.feat_dim, dtype=torch.float64, device=device)
+        feature_sum = torch.zeros(extractor.config.feat_dim, dtype=torch.float64, device=device)
         feature_outer = torch.zeros(
-            extractor.feat_dim, extractor.feat_dim, dtype=torch.float64, device=device
+            extractor.config.feat_dim, extractor.config.feat_dim, dtype=torch.float64, device=device
         )
         count = 0
         local_logits = []
 
         for images in loader:
-            images = images.to(device, non_blocking=True)
+            images = images.to(device, non_blocking=True) * 2 - 1
             if extractor_name == "Inception-v3":
-                features, logits = extractor.forward_with_aux(images)
+                features, logits = extractor.eval_extractor(images)
                 local_logits.append(logits.float().cpu())
             else:
                 with torch.autocast("cuda", dtype=torch.bfloat16):

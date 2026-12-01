@@ -123,47 +123,21 @@ def main_worker(args):
             # lpips += batch_lpips.item()
             # count += x.size(0)
 
-    # # sum metrics (and sample count) across ranks, then average on rank 0
-    # if args.distributed:
-    #     stats = torch.tensor([psnr, ssim, lpips, float(count)], device=device)
-    #     dist.all_reduce(stats, op=dist.ReduceOp.SUM)
-    #     psnr, ssim, lpips, count = stats.tolist()
-
-    # if args.rank == 0:
-    #     print("PSNR:"+str(psnr/count)+"  SSIM:"+str(ssim/count)+ "  LPIPS:"+str(lpips/count))
-
-    # if args.distributed:
-    #     dist.barrier()
-    # if args.rank == 0:
-    #     sample_npz = create_npz_from_sample_folder(reconstruction_path, num=len_val_set)
-    #     if args.compute_fid:
-    #         fid, is_score = compute_openai_fid(
-    #             args.fid_reference_path,
-    #             sample_npz,
-    #             args.inception_graph_path,
-    #             args.fid_batch_size,
-    #         )
-    #         result_path = os.path.join(reconstruction_path, "rfid.json")
-    #         save_eval_results(
-    #             result_path,
-    #             metric="rFID",
-    #             fid=fid,
-    #             inception_score=is_score,
-    #             num_samples=len_val_set,
-    #             reference_npz=args.fid_reference_path,
-    #             sample_npz=sample_npz,
-    #             checkpoint=args.eval_checkpoint,
-    #             psnr=psnr / count,
-    #             ssim=ssim / count,
-    #             lpips=lpips / count,
-    #         )
-    #         print(f"rFID: {fid:.4f}, IS: {is_score:.4f}")
-    #         print(f"Saved evaluation results to {result_path}")
-    #     else:
-    #         print(f"Saved rFID samples to {sample_npz}; run eval_fid.py in the TensorFlow environment.")
-    # if args.distributed:
-    #     dist.barrier()
-    #     dist.destroy_process_group()
+    # Reuse the training evaluator and the same tensor preprocessing/reference statistics.
+    from eval_epoch import eval_reconstruction_performance
+    metrics = eval_reconstruction_performance(
+        tokenizer, 0, val_dataloader, len_val_set, args.fid_stats_dir,
+    )
+    if args.rank == 0:
+        values = {name: getattr(metrics, name) for name in (
+            "psnr", "ssim", "lpips", "rec_loss", "rFID", "rIS",
+            "rFD_convnext", "rFD_dino", "rFD_mae", "rFD_siglip", "rFD_clip", "total_num",
+        )}
+        save_eval_results(os.path.join(reconstruction_path, "metrics.json"), **values)
+        print(values, flush=True)
+    if args.distributed:
+        dist.barrier()
+        dist.destroy_process_group()
 
 if __name__ == '__main__':
     args = config.parse_arg()

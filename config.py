@@ -18,6 +18,9 @@ from models.registries import resolve_model_paths
 def parse_arg():
     parser = argparse.ArgumentParser(description='Grounded Frechet Loss for Tokenizer Training.') 
 
+    parser.add_argument("--eval_checkpoint", default="", help="Adapted tokenizer checkpoint; empty evaluates pretrained weights")
+    parser.add_argument("--eval_name", default="vanilla")
+
     ### Dataset and Dataloader Configuration
     parser.add_argument('--dataset_dir', default="/datasets/", type=str, help='the directory of dataset') 
     parser.add_argument('--dataset_name', default='ImageNet', help='the name of dataset', choices=['ImageNet'])
