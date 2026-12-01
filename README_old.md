@@ -191,7 +191,7 @@ assert set(("model_type", "state_dict")) <= set(x), x.keys()
 print(x["model_type"], len(x["state_dict"]), "state-dict entries")
 PY
 
-python scripts/verify_converted_imf.py \
+python tools/verify_converted_imf.py \
   --checkpoint "$IMF_CKPT" \
   --model_type iMF-B-2 \
   --device cuda

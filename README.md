@@ -141,6 +141,14 @@ reference_stats/
 
 Training requires statistics for the selected loss spaces; reconstruction evaluation requires statistics for all six spaces. Reference statistics must match the corresponding feature extractor, preprocessing, and reference dataset.
 
+Compute training reference statistics for all six feature spaces with:
+
+```bash
+DATA_ROOT=/path/to/imagenet bash scripts/compute_train_ref_stats.sh
+```
+
+This uses one GPU and writes to `reference_stats/training/fid_stats/`. Set `OUTPUT_DIR`, `BATCH_SIZE`, or `NUM_WORKERS` to override the defaults. Reconstruction evaluation still requires separate validation reference statistics.
+
 ## Evaluation
 
 Reconstruction evaluation compares tokenizer outputs with their corresponding ImageNet validation inputs. It reports PSNR, SSIM, LPIPS, and Fréchet distances in six representation spaces: Inception-v3, ConvNeXt-v2, DINOv2, MAE, SigLIP2, and CLIP. The Inception-v3 distance is reported as **rFID**.
@@ -171,33 +179,41 @@ This writes reconstruction PNGs and `metrics.json` beneath `outputs/evaluation/i
 
 ## Training
 
-Train a tokenizer on ImageNet reconstructions using a single-space or multi-space Fréchet objective. The following example jointly adapts the SD-VAE encoder and decoder with Multi-FD and no paired supervision:
+The three training scripts use SD-VAE with joint encoder–decoder adaptation by default. They share a learning rate of `1e-6`, five epochs, global batch size 32, and seed 3407.
+
+| Objective | Script | FD weight | Pixel weight | Perceptual weight | Discriminator weight |
+| --- | --- | ---: | ---: | ---: | ---: |
+| GAN + paired | [train_gan_paired.sh](scripts/train_gan_paired.sh) | 0 | 1 | 1 | 0.7 |
+| Multi-FD | [train_multi_fd.sh](scripts/train_multi_fd.sh) | 1 | 0 | 0 | 0 |
+| Single-FD | [train_single_fd.sh](scripts/train_single_fd.sh) | 1 | 0 | 0 | 0 |
+
+Activate the Python environment, then launch the desired experiment:
 
 ```bash
-torchrun --standalone --nproc_per_node=1 main.py \
-  --dataset_dir data/imagenet \
-  --tokenizer_name iMF-sdvae \
-  --tokenizer_ckpt_path checkpoints/sd-vae-ft-mse \
-  --training_mode encoder_decoder \
-  --extractor_name SigLIP2,MAE,Inception-v3 \
-  --fd_weight 1 \
-  --rec_weight 0 --perceptual_weight 0 --disc_weight 0 \
-  --fd_loss_type ema \
-  --fd_ema_beta 0.999 --fd_queue_size 50000 --fd_norm_eps 0.01 \
-  --global_batch_size 32 --epochs 5 --eval_epochs 1 \
-  --lr 1e-6 --seed 3407 \
-  --fid_stats_dir reference_stats \
-  --checkpoint_dir outputs/multi_fd/checkpoints \
-  --results_dir outputs/multi_fd/results \
-  --saver_dir outputs/multi_fd/logs \
-  --yaml_dir outputs/multi_fd/configs
+bash scripts/train_gan_paired.sh
+bash scripts/train_multi_fd.sh
+EXTRACTOR_NAME=Inception-v3 bash scripts/train_single_fd.sh
 ```
+
+Multi-FD uses SigLIP2, MAE, and Inception-v3. For single-FD, set `EXTRACTOR_NAME` to one of `Inception-v3`, `ConvNeXt-v2`, `DINOv2`, `MAE`, `SigLIP2`, or `CLIP`.
+
+Set `DATA_ROOT`, `TOKENIZER_NAME`, `TOKENIZER_CKPT`, `FID_STATS_DIR`, `OUTPUT_DIR`, or `NUM_GPUS` as needed. Relative paths are resolved from the repository root. Additional `main.py` arguments override the script defaults. For example:
+
+```bash
+DATA_ROOT=/path/to/imagenet NUM_GPUS=2 OUTPUT_DIR=outputs/multi_fd_paired \
+  bash scripts/train_multi_fd.sh --rec_weight 1 --perceptual_weight 1
+
+EXTRACTOR_NAME=DINOv2 OUTPUT_DIR=outputs/single_fd_dinov2 \
+  bash scripts/train_single_fd.sh --epochs 5
+```
+
+Use a distinct `OUTPUT_DIR` for each experiment. These scripts contain no scheduler directives; on a cluster, run them inside a GPU allocation. For non-SD-VAE tokenizers, supply the corresponding tokenizer name and pretrained checkpoint, and choose an appropriate training mode and hyperparameters.
 
 The feature extractors remain frozen while gradients propagate through them to the tokenizer. Each representation maintains separate feature-moment estimates, and each FD term is normalized by its detached value plus `--fd_norm_eps` before combination.
 
 For single-space optimization, pass one name to `--extractor_name`. Enable paired supervision with positive `--rec_weight` and `--perceptual_weight`. In the current implementation, these activate pixelwise mean squared error and a perceptual objective combining LPIPS with ConvNeXt-S features.
 
-For multiple GPUs, increase `--nproc_per_node`; `--global_batch_size` denotes the total batch size and must be divisible by the number of processes. With the current validation sampler, also choose a process count that divides the validation-set size (50,000 for full ImageNet validation); otherwise it pads the dataset with duplicate samples and biases the reported metrics. The example follows the repository’s [SD-VAE Multi-FD configuration](https://github.com/sunset-clouds/Frechet-Hacking/blob/main/scripts/A4-Holdout-Feature-Extractors/A4-encoder_decoder.sh). Run `python main.py --help` for additional options.
+For multiple GPUs, set `NUM_GPUS`; `--global_batch_size` denotes the total batch size and must be divisible by the number of processes. With the current validation sampler, also choose a process count that divides the validation-set size (50,000 for full ImageNet validation); otherwise it pads the dataset with duplicate samples and biases the reported metrics. Run `python main.py --help` for additional options.
 
 ## Citation
 

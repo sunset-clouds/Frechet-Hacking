@@ -3,9 +3,9 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TORCHRUN="${TORCHRUN:-$REPO_ROOT/.venv/bin/torchrun}"
-DATA_ROOT="${DATA_ROOT:-/datasets/imagenet}"
-OUTPUT_DIR="${OUTPUT_DIR:-/home/jiyichen/projects/aip-radu23/jiyichen/my_scratch/reference_stats/training/fid_stats}"
+TORCHRUN="${TORCHRUN:-torchrun}"
+DATA_ROOT="${DATA_ROOT:-$REPO_ROOT/data/imagenet}"
+OUTPUT_DIR="${OUTPUT_DIR:-$REPO_ROOT/reference_stats/training/fid_stats}"
 BATCH_SIZE="${BATCH_SIZE:-64}"
 NUM_WORKERS="${NUM_WORKERS:-8}"
 
@@ -19,7 +19,7 @@ run_stats() {
     local target_size="$2"
     local output_name="$3"
 
-    "$TORCHRUN" --standalone --nproc_per_node=1 compute_repr_stats.py \
+    "$TORCHRUN" --standalone --nproc_per_node=1 tools/compute_repr_stats.py \
         --model "$model" \
         --data_path "$DATA_ROOT" \
         --img_size 256 \
