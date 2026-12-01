@@ -98,6 +98,87 @@ See the [project page](https://sunset-clouds.github.io/Frechet-Hacking/) for the
 
 Model files are hosted on [Hugging Face](https://huggingface.co/yichenji/FrechetHacking/tree/main).
 
+## Installation
+
+Use Python 3.11 and a CUDA-capable NVIDIA GPU. Install a CUDA-compatible PyTorch build, then the repository dependencies. Run the following commands from the repository root:
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+
+pip install torch torchvision
+pip install -r docs/requirements-eval.txt
+```
+
+## Data and pretrained models
+
+Arrange ImageNet in `ImageFolder` format:
+
+```text
+data/imagenet/
+├── train/<class>/*.JPEG
+└── val/<class>/*.JPEG
+```
+
+Training uses random crops and horizontal flips at 256 × 256 resolution. Evaluation uses center-cropped validation images.
+
+Download the pretrained tokenizer required by your experiment. For SD-VAE:
+
+```bash
+hf download stabilityai/sd-vae-ft-mse \
+  --local-dir checkpoints/sd-vae-ft-mse
+```
+
+Adapted tokenizer checkpoints are available on [Hugging Face](https://huggingface.co/yichenji/FrechetHacking/tree/main). Supply pretrained tokenizer weights through `--tokenizer_ckpt_path`.
+
+Set `--fid_stats_dir` to the directory containing the reference feature statistics. The expected filenames are defined in [the feature-extractor registry](https://github.com/sunset-clouds/Frechet-Hacking/blob/main/models/FDloss/registry.py), with separate directories for training and reconstruction evaluation:
+
+```text
+reference_stats/
+├── training/fid_stats/train_*.npz
+└── reconstruction/fid_stats/rec_*.npz
+```
+
+Training requires statistics for the selected loss spaces; reconstruction evaluation requires statistics for all six spaces. Reference statistics must match the corresponding feature extractor, preprocessing, and reference dataset.
+
+## Evaluation
+
+Reconstruction evaluation compares tokenizer outputs with their corresponding ImageNet validation inputs. It reports PSNR, SSIM, LPIPS, and Fréchet distances in six representation spaces: Inception-v3, ConvNeXt-v2, DINOv2, MAE, SigLIP2, and CLIP. The Inception-v3 distance is reported as **rFID**.
+
+For Multi-FD experiments, Inception-v3, MAE, and SigLIP2 define the training objective; ConvNeXt-v2, DINOv2, and CLIP provide held-out distributional measurements. Paired metrics measure reconstruction fidelity alongside these distributional scores.
+
+Evaluation runs after each epoch by default; `--eval_epochs` controls its frequency. Metric tables are written to `--results_dir`, and checkpoints are saved to `--checkpoint_dir`. The implementation is in [eval_epoch.py](https://github.com/sunset-clouds/Frechet-Hacking/blob/main/eval_epoch.py).
+
+## Training
+
+Train a tokenizer on ImageNet reconstructions using a single-space or multi-space Fréchet objective. The following example jointly adapts the SD-VAE encoder and decoder with Multi-FD and no paired supervision:
+
+```bash
+torchrun --standalone --nproc_per_node=1 main.py \
+  --dataset_dir data/imagenet \
+  --tokenizer_name iMF-sdvae \
+  --tokenizer_ckpt_path checkpoints/sd-vae-ft-mse \
+  --training_mode encoder_decoder \
+  --extractor_name SigLIP2,MAE,Inception-v3 \
+  --fd_weight 1 \
+  --rec_weight 0 --perceptual_weight 0 --disc_weight 0 \
+  --fd_loss_type ema \
+  --fd_ema_beta 0.999 --fd_queue_size 50000 --fd_norm_eps 0.01 \
+  --global_batch_size 32 --epochs 5 --eval_epochs 1 \
+  --lr 1e-6 --seed 3407 \
+  --fid_stats_dir reference_stats \
+  --checkpoint_dir outputs/multi_fd/checkpoints \
+  --results_dir outputs/multi_fd/results \
+  --saver_dir outputs/multi_fd/logs \
+  --yaml_dir outputs/multi_fd/configs
+```
+
+The feature extractors remain frozen while gradients propagate through them to the tokenizer. Each representation maintains separate feature-moment estimates, and each FD term is normalized by its detached value plus `--fd_norm_eps` before combination.
+
+For single-space optimization, pass one name to `--extractor_name`. Enable paired supervision with positive `--rec_weight` and `--perceptual_weight`. In the current implementation, these activate pixelwise mean squared error and a perceptual objective combining LPIPS with ConvNeXt-S features.
+
+For multiple GPUs, increase `--nproc_per_node`; `--global_batch_size` denotes the total batch size and must be divisible by the number of processes. The example follows the repository’s [SD-VAE Multi-FD configuration](https://github.com/sunset-clouds/Frechet-Hacking/blob/main/scripts/A4-Holdout-Feature-Extractors/A4-encoder_decoder.sh). Run `python main.py --help` for additional options.
+
 ## Citation
 
 If this work is useful for your research, please cite this arXiv preprint:
